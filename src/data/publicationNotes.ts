@@ -18,7 +18,7 @@ export type PublicationNote = {
 
 export const publicationNotesById: Record<string, PublicationNote> = {
   blake2026completenessprimedimensionalphaseaffinecircuits: {
-    status: "Preprint",
+    status: "QPL 2026 proceedings",
     summary:
       "Presents complete PROP presentations and normal forms for affine circuits with bounded-degree phase-polynomial extensions over prime fields.",
   },

@@ -21,6 +21,14 @@ export type Talk = {
 
 export const talks: Talk[] = [
   {
+    id: "equations-quantum-circuits-qubits-qudits",
+    title: "Equations for Quantum Circuits: From Qubits to Qudits",
+    appearances: [
+      { id: "rouen-2027", date: "2027-02-11" },
+      { id: "qutea-2026", date: "2026-12-02" },
+    ],
+  },
+  {
     id: "controlled-gates-in-qudits",
     title: "Controlled Gates in Qudits",
     appearances: [
