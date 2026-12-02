@@ -25,7 +25,11 @@ export const talks: Talk[] = [
     title: "Equations for Quantum Circuits: From Qubits to Qudits",
     appearances: [
       { id: "rouen-2027", date: "2027-02-11" },
-      { id: "qutea-2026", date: "2026-12-02" },
+      {
+        id: "qutea-2026",
+        date: "2026-12-02",
+        slidesHref: "/notes/qutea-2026-equations-for-quantum-circuits.pdf",
+      },
     ],
   },
   {
