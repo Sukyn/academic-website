@@ -1,7 +1,6 @@
 export const siteProfile = {
   name: "Colin Blake",
   affiliation: "PhD student, Inria MOCQUA",
-  researchArea: "Qudit circuit theory, rewriting, and compilation",
   email: "colin.blake@inria.fr",
 } as const;
 

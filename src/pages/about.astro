@@ -1,18 +1,5 @@
 ---
-import { siteProfile } from "../data/site";
-import FactsList from "../components/FactsList.astro";
 import BaseLayout from "../layouts/BaseLayout.astro";
-
-const quickFacts = [
-  {
-    label: "Affiliation",
-    value: siteProfile.affiliation,
-  },
-  {
-    label: "Research area",
-    value: siteProfile.researchArea,
-  },
-];
 ---
 
 <BaseLayout
@@ -26,13 +13,6 @@ const quickFacts = [
       My research concerns equational theories of quantum circuits, especially
       qudits: completeness, minimality, and normal forms for rewriting.
     </p>
-
-    <p>
-      <a href="/profile/research-overview.pdf" download>Research overview (PDF)</a>
-      · <a href="/publications">Publications and software</a>
-    </p>
-
-    <FactsList class="quick-facts" aria-label="Quick facts" facts={quickFacts} />
 
     <h2>Current themes</h2>
     <ul>
@@ -110,11 +90,6 @@ const quickFacts = [
     </ul>
 
     <h2 id="teaching">Teaching</h2>
-    <p>
-      I also design <a href="/games/#quantum-circuit-simplification-game">classroom
-      and outreach games for quantum-circuit rewriting</a>, including a printable
-      tile game and <em>Les Chevaliers du Quantique</em>.
-    </p>
     <ul>
       <li>
         <strong>2026–2027 — Mines Nancy</strong>: tutorials and practical classes (TD/TP)
@@ -134,11 +109,4 @@ const quickFacts = [
       </li>
     </ul>
   </section>
-
-  <style>
-    .quick-facts {
-      margin: 1rem 0 1.5rem;
-    }
-
-  </style>
 </BaseLayout>

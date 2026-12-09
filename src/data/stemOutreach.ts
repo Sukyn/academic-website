@@ -19,7 +19,7 @@ export const stemOutreach: StemOutreachItem[] = [
     date: "2025-04-04",
     meta: "Scientific Game Jam Nancy 2025 | First prize of the jury",
     summary:
-      "Video-game adaptation of a printable circuit-simplification tutorial game built from my research, turning quantum-circuit rewriting into an accessible puzzle format for middle-school students and above.",
+      "A video-game adaptation of my quantum-circuit tile game, for secondary-school students and above.",
     links: [
       {
         label: "Play online",
@@ -49,7 +49,7 @@ export const stemOutreach: StemOutreachItem[] = [
     date: "2025-02-17",
     meta: "Printable classroom game | Original tabletop version",
     summary:
-      "French-language tutorial game for learning quantum-circuit simplification as a rewrite puzzle. Players solve missions representing quantum circuits by removing all tiles column by column with rules for H, X, Z, basis changes, entanglement, controls, phases, stabilisers, and transfer-style identities.",
+      "A French-language tile game where players simplify quantum circuits using rewrite rules.",
     links: [
       {
         label: "Printable rules and missions (PDF)",
@@ -63,7 +63,7 @@ export const stemOutreach: StemOutreachItem[] = [
     date: "2025-10-10",
     meta: "10-11 October 2025 | Faculte des Sciences et Technologies, Vandoeuvre-les-Nancy",
     summary:
-      "Public-facing workshop built around Les Chevaliers du Quantique during the Village des Sciences, combining the playable game with a hands-on tile activity to help school groups and the general public explore qubits and quantum-circuit simplification.",
+      "Visitors explored quantum circuits through Les Chevaliers du Quantique and a tile workshop.",
     links: [
       {
         label: "Event page",
@@ -89,7 +89,7 @@ export const stemOutreach: StemOutreachItem[] = [
     date: "2025-12-08",
     meta: "8 December 2025 | Ministere de l'Economie et des Finances, Paris",
     summary:
-      "Outreach appearance for the opening event of Semaine NSI 2025, where I presented quantum-computing research and research careers to middle-school, high-school, and BTS students as part of Inria's broader scientific-mediation programme.",
+      "I introduced quantum computing and research careers to school and BTS students.",
     links: [
       {
         label: "Inria article",
