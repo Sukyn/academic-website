@@ -151,14 +151,12 @@ try {
         if (pathname === '') {
           assert.equal(await page.locator('.highlights > li').count(), 2, 'Home highlights two proceedings papers');
           assert.match(await page.locator('.highlights').innerText(), /MFCS 2026.*Best Student Paper/);
-          for (const filename of ['colin-blake-cv.pdf', 'research-overview.pdf']) {
-            const pending = page.waitForEvent('download');
-            await page.locator(`.home-links a[href="/profile/${filename}"]`).click();
-            const download = await pending;
-            assert.equal(download.suggestedFilename(), filename);
-            const bytes = await readFile(await download.path());
-            assert.equal(bytes.toString('ascii', 0, 5), '%PDF-', 'Profile downloads contain actual PDF data');
-          }
+          const pending = page.waitForEvent('download');
+          await page.getByRole('link', { name: 'CV (PDF)', exact: true }).click();
+          const download = await pending;
+          assert.equal(download.suggestedFilename(), 'colin-blake-cv.pdf');
+          const bytes = await readFile(await download.path());
+          assert.equal(bytes.toString('ascii', 0, 5), '%PDF-', 'The CV download contains actual PDF data');
         }
         if (pathname === 'circuits/') {
           await page.locator('#circuit-preview[aria-busy="false"] .circuit-row').first().waitFor();
@@ -268,7 +266,7 @@ try {
     }
     await page.locator('.brand').click();
     await page.waitForURL(base.href);
-    assert.equal(await page.locator('.home-links a[href$=".pdf"]').count(), 2);
+    assert.equal(await page.locator('.home-links a[href$=".pdf"]').count(), 1);
     resilience.push('Public content, mobile navigation and profile downloads work without JavaScript.');
   } finally {
     await noScript.close();
