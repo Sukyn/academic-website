@@ -131,21 +131,21 @@ test('daily result menus move existing replay controls and retain nickname manag
   const actions = get('result-replay-actions'), advanced = get('result-advanced-features');
   const daily = get('daily-result-actions'), nickname = get('nickname-form');
   advanced.appendChild(actions); advanced.appendChild(nickname); advanced.open = true;
-  const replay = get('replay-result'), share = get('share-result');
-  actions.appendChild(replay); actions.appendChild(share);
-  let replays = 0, shares = 0;
-  replay.addEventListener('click', () => replays++); share.addEventListener('click', () => shares++);
+  const replay = get('replay-result');
+  actions.appendChild(replay);
+  let replays = 0;
+  replay.addEventListener('click', () => replays++);
   nickname.hidden = true;
 
   updateResultMenu(get, true);
   assert.equal(actions.parentElement, daily); assert.equal(daily.hidden, false);
   assert.equal(advanced.hidden, true, 'Daily results hide the empty Advanced disclosure');
-  assert.deepEqual(actions.children, [replay, share], 'Replay and Share move together');
+  assert.deepEqual(actions.children, [replay]);
   const appends = daily.appends;
   updateResultMenu(get, true);
   assert.equal(daily.appends, appends, 'Repeated rendering does not move an already placed block');
-  replay.click(); share.click();
-  assert.deepEqual([replays, shares], [1, 1], 'Moving controls preserves their listeners');
+  replay.click();
+  assert.equal(replays, 1, 'Moving the replay button preserves its listener');
 
   nickname.hidden = false; updateResultMenu(get, true);
   assert.equal(advanced.hidden, false, 'A saved nickname remains editable during daily play');
@@ -156,7 +156,7 @@ test('daily result menus move existing replay controls and retain nickname manag
   updateResultMenu(get, false);
   assert.equal(actions.parentElement, advanced); assert.equal(daily.hidden, true);
   assert.equal(advanced.hidden, false); assert.equal(advanced.open, true, 'Mode changes preserve the disclosure state');
-  replay.click(); share.click(); assert.deepEqual([replays, shares], [2, 2]);
+  replay.click(); assert.equal(replays, 2);
 });
 
 test('shared shortcut guard protects editing and dialogs without swallowing game-specific modifiers', context => {

@@ -52,7 +52,6 @@ import '../../styles/graph-states.css';
             </div>
             <div class="replay-actions" id="replay-actions">
               <button class="button ghost" id="replay" type="button" hidden>See the replay</button>
-              <button class="button ghost" id="share-replay" type="button" hidden>Share your replay</button>
             </div>
             <div id="sequence" role="group" aria-label="Graph operations in chronological order"></div>
             <div id="graph-editor-controls" hidden>
@@ -86,7 +85,7 @@ import '../../styles/graph-states.css';
         ))}
       </ul>
     </dialog>
-    <GameDialogs gameTitle="Graph states" unit="Shots">
+    <GameDialogs unit="Shots">
       <Fragment slot="rules">
         <p>Match the target chain, keeping the numbered vertices in place.</p>
         <p>Click a vertex to complement its neighbourhood: add each missing edge between its neighbours and remove each existing one. Edges touching the chosen vertex stay unchanged.</p>

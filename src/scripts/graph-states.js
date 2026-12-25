@@ -7,13 +7,12 @@ import { animateGraphMove, REPLAY_COMPLEMENT_DURATION } from '../lib/graph-state
 import { createScoreboard } from '../lib/games/scoreboard.js';
 import { createDailySession } from '../lib/games/daily-session.js';
 import { startDailyFromLink } from '../lib/games/daily-links.js';
-import { createReplayShare } from '../lib/games/replay-share.js';
 import { createStepReplay } from '../lib/games/step-replay.js';
 import { createMoveTimeline } from '../lib/games/move-timeline.js';
 import { createCustomPuzzleJson } from '../lib/games/custom-puzzle-json.js';
 import { createTutorial } from '../lib/games/tutorial.js';
 import { bindGameDialogs, handleRoundShortcut, updateLevelControls, updateModeMenu, updateResultMenu } from '../lib/games/controls.js';
-import { formatPuzzleDate, updateDailyHeading, bindDailyControls } from '../lib/games/daily-ui.js';
+import { updateDailyHeading, bindDailyControls } from '../lib/games/daily-ui.js';
 
 const GAME = 'graph-states', get = id => document.getElementById(id);
 const onClick = (id, callback) => get(id).addEventListener('click', callback);
@@ -31,9 +30,6 @@ const canRecord = () => mode === 'campaign' || (mode === 'daily' && daily.info?.
   daily.info.acceptingScores && daily.serverTime() >= daily.info.opensAt && daily.serverTime() < daily.info.closesAt);
 const selector = () => mode === 'campaign' || mode === 'daily'
   ? { game: GAME, ...(mode === 'daily' ? { date: puzzle.date } : { level: campaignIndex + 1 }) } : null;
-const sharing = createReplayShare({ get,
-  createWorker: () => new Worker(new URL('./graph-states-gif-worker.js', import.meta.url), { type: 'module' }),
-});
 const scores = createScoreboard({
   get, selector, benchmark: () => ({ optimalMoves: minimum, unit: 'shot' }), sequence: () => sequence, update: () => update({ board: false }),
   canSubmit: () => !animation && review.step === null && !daily.loading && canRecord() && isSolved(graph),
@@ -70,7 +66,7 @@ function startAnimation(before, move, duration) {
   return job;
 }
 
-function closeResult() { sharing.close(); get('win-dialog').close(); }
+function closeResult() { get('win-dialog').close(); }
 const moveSelector = move => Object.hasOwn(move, 'vertex') ? `[data-vertex="${move.vertex}"]` : `[data-edge="${move.edge.join(':')}"]`;
 function renderCorrections(follow = false) {
   if (get('advanced-features').open) {
@@ -117,9 +113,6 @@ function update({ board = true, follow = false } = {}) {
   get('show-results').hidden = mode === 'tutorial' || !won;
   for (const id of ['replay', 'replay-result']) get(id).disabled = Boolean(animation) || daily.loading || editing || !sequence.length || review.playing;
   get('replay').hidden = mode === 'tutorial' || editing || !sequence.length;
-  for (const id of ['share-replay', 'share-result']) {
-    get(id).hidden = mode === 'tutorial' || !won || !sequence.length; get(id).disabled = daily.loading;
-  }
   updateResultMenu(get, mode === 'daily');
   get('review-controls').hidden = review.step === null;
   get('review-note').textContent = review.step === null ? '' : `Operation ${review.step} / ${sequence.length}`;
@@ -194,15 +187,6 @@ async function playMove(move) {
     return false;
   }
 }
-function share(source) {
-  if ((animation && review.step === null) || tutorial.active || daily.loading || editing || !isSolved(graph) || !sequence.length) return;
-  if (review.step !== null) { review.clear(); update({ follow: true }); }
-  sharing.open(source, {
-    label: mode === 'daily' ? 'Daily puzzle · ' + formatPuzzleDate(puzzle.date) : mode === 'campaign' ? 'Level · ' + (campaignIndex + 1) : 'Custom graph',
-    puzzle: puzzleData(puzzle), sequence: structuredClone(sequence),
-  }, 'graph-states-' + (puzzle.date ?? (mode === 'campaign' ? campaignIndex + 1 : 'custom')) + '.gif');
-}
-
 function pointerEdge(event) {
   const bounds = get('graph-board').getBoundingClientRect();
   return edgeAtPoint(graph, event.clientX - bounds.left, event.clientY - bounds.top, bounds.width);
@@ -255,7 +239,6 @@ onClick('replay', review.play); onClick('replay-result', review.play); onClick('
 get('sequence').addEventListener('click', event => {
   const button = event.target.closest('[data-step]'); if (button && !button.disabled) review.inspect(Number(button.dataset.step));
 });
-onClick('share-replay', () => share(get('share-replay'))); onClick('share-result', () => share(get('share-result')));
 get('advanced-features').addEventListener('toggle', () => renderCorrections());
 for (const id of ['edit-graph', 'new-graph']) onClick(id, () => {
   if (mode !== 'random' || daily.loading) return;
@@ -281,7 +264,7 @@ document.addEventListener('keydown', event => {
 window.addEventListener('pageshow', event => {
   if (event.persisted) { review.clear(); update({ follow: true }); daily.refresh(); scores.load(); }
 });
-window.addEventListener('pagehide', () => { cancelAnimation(); review.clear(); daily.cancel(); scores.dispose(); sharing.close(); customJson.close(); });
+window.addEventListener('pagehide', () => { cancelAnimation(); review.clear(); daily.cancel(); scores.dispose(); customJson.close(); });
 const customJson = createCustomPuzzleJson({ get, game: GAME,
   exportPuzzle: () => puzzleData(editing ? graph : puzzle),
   importPuzzle: value => setPuzzle('random', puzzleData(value)),

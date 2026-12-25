@@ -129,29 +129,16 @@ async function dialogFits(page, id) {
 }
 
 async function resultMenu(page, daily = true) {
-  const placement = await page.evaluate(() => {
-    const actions = document.getElementById('result-replay-actions'), advanced = document.getElementById('result-advanced-features');
-    return { parent: actions.parentElement.id, dailyHidden: document.getElementById('daily-result-actions').hidden,
-      advancedHidden: advanced.hidden, advancedOpen: advanced.open,
-      nickname: Boolean(localStorage.getItem('games.nickname.v1')),
-      buttons: ['replay-result', 'share-result'].map(id => {
-        const button = document.getElementById(id);
-        return { parent: button.parentElement.id, advanced: Boolean(button.closest('#result-advanced-features')) };
-      }) };
-  });
-  assert.equal(placement.parent, daily ? 'daily-result-actions' : 'result-advanced-features');
-  assert.equal(placement.dailyHidden, !daily);
-  assert.equal(placement.advancedHidden, daily && !placement.nickname, 'Daily Advanced contains only saved-nickname controls');
-  for (const [index, button] of placement.buttons.entries()) {
-    assert.equal(button.parent, 'result-replay-actions');
-    assert.equal(button.advanced, !daily);
-    if (daily) {
-      const control = page.locator(index ? '#share-result' : '#replay-result');
-      assert.equal(await control.isVisible(), true, 'Daily replay and sharing are directly visible');
-      assert.equal(await control.isEnabled(), true);
-    }
+  const replay = page.locator('#replay-result');
+  const advanced = page.locator('#result-advanced-features');
+  assert.equal(await advanced.locator('#replay-result').count(), daily ? 0 : 1);
+  const nickname = await page.evaluate(() => Boolean(localStorage.getItem('games.nickname.v1')));
+  assert.equal(await advanced.evaluate(node => node.hidden), daily && !nickname, 'Daily Advanced contains only saved-nickname controls');
+  if (daily) {
+    assert.equal(await advanced.evaluate(node => node.open), false, 'Daily actions work without opening Advanced');
+    assert.equal(await replay.isVisible(), true, 'Daily replay is directly visible');
+    assert.equal(await replay.isEnabled(), true);
   }
-  if (daily) assert.equal(placement.advancedOpen, false, 'Daily actions work without opening Advanced');
 }
 
 async function replayDaily(page, activate) {
@@ -195,40 +182,6 @@ async function replayDaily(page, activate) {
   await resultMenu(page);
 }
 
-async function shareStill(page, activate) {
-  await activate(page.locator('#share-result'));
-  await page.locator('#share-preview').waitFor({ state: 'visible' });
-  await page.locator('#share-preview').evaluate(image => image.decode());
-  await dialogFits(page, 'share-dialog');
-  await activate(page.locator('#close-share'));
-  assert.equal(await page.locator('#win-dialog').evaluate(dialog => dialog.open), true);
-}
-
-async function shareReplay(page, activate, profile) {
-  const workers = [], trackWorker = worker => workers.push(worker);
-  page.on('worker', trackWorker);
-  try {
-    await activate(page.locator('#share-result'));
-    await page.locator('#share-preview').waitFor({ state: 'visible' });
-    await page.locator('#share-preview').evaluate(image => image.decode());
-    assert.equal(workers.length, 1, 'Opening Share renders the still image without encoding a GIF');
-    assert.equal(await page.locator('#download-gif').isEnabled(), true);
-    await dialogFits(page, 'share-dialog');
-    const preview = await page.locator('#share-preview').getAttribute('src');
-    const pending = page.waitForEvent('download', { timeout: 120_000 });
-    await activate(page.locator('#download-gif'));
-    const download = await pending, bytes = await readFile(await download.path());
-    assert.match(download.suggestedFilename(), /\.gif$/);
-    assert.match(bytes.toString('ascii', 0, 6), /^GIF8[79]a$/);
-    assert.ok(bytes.length > 1000);
-    assert.equal(workers.length, 2, 'Only Download starts the GIF encoder');
-    assert.equal(await page.locator('#share-preview').getAttribute('src'), preview);
-    await page.screenshot({ path: resolve(output, `${profile}-share.png`), fullPage: true });
-    await activate(page.locator('#close-share'));
-    assert.equal(await page.locator('#win-dialog').evaluate(dialog => dialog.open), true);
-    assert.equal(await page.locator('#check-daily-puzzles').isEnabled(), true, 'Closing Share preserves the completion and daily navigation');
-  } finally { page.off('worker', trackWorker); }
-}
 
 try {
   for (const [profile, options] of [['desktop', { viewport: { width: 1440, height: 1050 } }],
@@ -280,7 +233,7 @@ try {
           await page.locator('#player-name').fill('Daily games mobile');
           await activate(page.locator('#submit-score'));
         }
-        await page.waitForFunction(() => /saved|completed/i.test(document.getElementById('score-status').textContent));
+        await page.locator('#result-leaderboard-body .current-player').waitFor();
         await resultMenu(page);
       }
       await replayDaily(page, activate);
@@ -298,8 +251,6 @@ try {
         assert.ok(Math.abs(target.width - 52) <= 1, 'The fixed target stays compact');
         assert.ok(target.count > 0 && target.inView, 'The completed Signals target dots remain horizontally visible');
       }
-      if (!index) await shareReplay(page, activate, profile);
-      else await shareStill(page, activate);
       await dialogFits(page, 'win-dialog');
       await page.screenshot({ path: resolve(output, `${profile}-${game}-completed.png`), fullPage: true });
       await activate(page.locator('#check-daily-puzzles'));

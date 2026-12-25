@@ -160,7 +160,7 @@ export function createScoreboard({
       // A changed/forgotten nickname must survive a late save response.
       nickname.refresh();
       if (nickname.revision === revision) { nickname.remember(player.name); syncNickname(); }
-      get('score-status').textContent = completionOnly ? 'Completion saved.' : 'Score saved.';
+      get('score-status').textContent = '';
       get('leaderboard-status').textContent = '';
     } catch (error) {
       if (scoreRequest !== request) return;

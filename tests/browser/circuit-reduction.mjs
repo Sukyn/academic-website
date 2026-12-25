@@ -2,7 +2,7 @@
 // GAME_API_URL opts into the local PostgreSQL API harness instead.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { LEVELS, dailyPuzzle } from '../../tools/circuit-reduction/witnesses.js';
 import { RULES, RULE_OPTIONS, ruleButtonId, sequenceCost, moveCost, isSolved, solveShortest, applyMove, gateCells } from '../../src/lib/circuit-reduction/engine.js';
@@ -51,39 +51,6 @@ async function pageFor(options) {
 }
 async function openDetails(page, selector) {
   if (!await page.locator(selector).evaluate(element => element.open)) await activate(page, page.locator(`${selector} > summary`));
-}
-async function downloadReplay(page) {
-  const workers = [];
-  const trackWorker = worker => workers.push(worker);
-  page.on('worker', trackWorker);
-  try {
-    await activate(page, page.locator('#share-score'));
-    const button = page.getByRole('button', { name: 'Download the replay', exact: true });
-    await button.waitFor();
-    await page.locator('#share-preview').waitFor({ state: 'visible' });
-    await page.locator('#share-preview').evaluate(image => image.decode());
-    const preview = await page.locator('#share-preview').getAttribute('src');
-    assert.equal(workers.length, 1, 'Sharing renders one still image without encoding a GIF');
-    assert.equal(await page.locator('#copy-gif').isEnabled(), true, 'The still image can be copied before downloading');
-    const pending = page.waitForEvent('download');
-    await activate(page, button);
-    const download = await pending;
-    assert.match(download.suggestedFilename(), /\.gif$/);
-    const bytes = await readFile(await download.path());
-    if (process.env.GAME_TEST_SCOPE === 'animation') await writeFile(resolve(output, `${touchPages.has(page) ? 'mobile' : 'desktop'}-animated-replay.gif`), bytes);
-    assert.match(bytes.toString('ascii', 0, 6), /^GIF8[79]a$/);
-    assert.ok(bytes.length > 1000);
-    assert.equal(workers.length, 2, 'Download starts exactly one GIF encoder after the still renderer');
-    assert.equal(await page.locator('#share-preview').getAttribute('src'), preview, 'Downloading keeps the still preview');
-    const repeated = page.waitForEvent('download');
-    await activate(page, button);
-    const second = await repeated;
-    assert.deepEqual(await readFile(await second.path()), bytes);
-    assert.equal(workers.length, 2, 'Repeated download reuses the GIF');
-    await activate(page, page.locator('#close-share'));
-  } finally {
-    page.off('worker', trackWorker);
-  }
 }
 async function boardCircuit(page) {
   return page.locator('[data-cell]').evaluateAll(cells => {
@@ -169,7 +136,7 @@ async function registerScore(page, name) {
     await page.locator('#player-name').fill(name);
     await activate(page, page.locator('#submit-score'));
   } else assert.equal(await page.locator('#nickname-value').inputValue(), name, 'Automatic scores use the remembered nickname');
-  await page.getByText('Score saved.', { exact: true }).waitFor();
+  await page.locator('#result-leaderboard-body .current-player').waitFor();
 }
 async function noOverflow(page) {
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false, 'No horizontal page overflow');
@@ -387,7 +354,7 @@ async function focusedTutorial() {
       assert.equal(await page.locator('#tutorial-heading').innerText(), 'Tutorial complete');
       assert.deepEqual(await ruleOrder(), order, 'Completion restores canonical order when all rules are unavailable');
       assert.equal(requests, 0, 'The tutorial never requests or submits scores');
-      assert.deepEqual(workers, [], 'The fixed walkthrough starts no solver or replay encoder');
+      assert.deepEqual(workers, [], 'The fixed walkthrough starts no solver');
       await activate(page, page.locator('#tutorial-levels'));
       assert.equal(await page.locator('#mode-campaign').getAttribute('aria-pressed'), 'true');
       assert.equal(await page.locator('#tutorial-panel').isVisible(), false);
@@ -750,7 +717,6 @@ async function focusedAnimation() {
       assert.ok(isSolved(await boardCircuit(page)));
       assert.equal(await page.locator('.rewrite-overlay').count(), 0);
       await activate(page, page.locator('#close-win'));
-      await downloadReplay(page);
 
       for (const action of ['undo', 'restart', 'mode-campaign']) {
         await activate(page, page.locator('#mode-random'));
@@ -871,8 +837,6 @@ try {
         await desktop.locator('#replay').click();
         await desktop.locator('#review-note').filter({ hasText: 'Step 1 / 1' }).waitFor();
         await desktop.locator('#resume-round').click();
-        await downloadReplay(desktop);
-        console.log('Circuit replay: lazy encoding, GIF download and cached repeat verified');
         await desktop.locator('#undo').click(); assert.match(await desktop.locator('#move-count').innerText(), /^0 moves$/);
         await desktop.locator('#restart').click();
         // Hundreds of slots are a free layout choice even after a circuit is solved.
@@ -892,7 +856,7 @@ try {
         await desktop.locator('#restart').click();
       }
     }
-    console.log(`Desktop: all ${LEVELS.length} campaign levels completed with progressive rules; final two Best known benchmarks, free 100-slot spacing, compaction, replay/undo/reset/share verified`);
+    console.log(`Desktop: all ${LEVELS.length} campaign levels completed with progressive rules; final two Best known benchmarks, free 100-slot spacing, compaction, replay/undo/reset verified`);
     await customBuilder(desktop);
     await desktop.locator('#mode-daily').click();
     await desktop.locator('#daily-heading:not([hidden])').waitFor();
@@ -930,7 +894,6 @@ try {
   assert.equal(await mobile.locator('#move-count').innerText(), '0 moves');
   await mobile.locator('#restart').click();
   await finish(mobile, LEVELS[0].solution); await mobile.locator('#close-win').click();
-  await downloadReplay(mobile);
   for (const lesson of [15, 20, 22].map(id => LEVELS.find(level => level.id === id))) {
     console.log(`Mobile: playing campaign level ${lesson.id}`);
     await mobile.locator('#level').selectOption(String(lesson.id));
@@ -964,10 +927,9 @@ try {
     assert.match(await page.locator('#win-summary').innerText(), /Optimal solution in 1 move/);
     await activate(page, page.locator('#close-win'));
     await openDetails(page, '#advanced-features');
-    await downloadReplay(page);
     await golfCustomJson(page);
   }
-  console.log(`Golf: ${desktop ? 'desktop/mobile' : 'mobile'} winning gate, shared overlays and lazy replay downloads verified`);
+  console.log(`Golf: ${desktop ? 'desktop/mobile' : 'mobile'} winning gate and shared overlays verified`);
   assert.deepEqual(errors, [], 'No uncaught browser errors');
   }
 } finally { await browser.close(); }

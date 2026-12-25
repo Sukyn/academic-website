@@ -127,7 +127,7 @@ async function savedScore(page, action, expected, shots) {
   for (const [key, value] of Object.entries(expected)) assert.equal(payload[key], value);
   assert.equal(sequenceCost(payload.sequence), shots);
   assert.equal(board.currentPlayer.moves, shots, 'The server counts one shot per local complementation and three per pivot');
-  await page.waitForFunction(() => document.getElementById('score-status').textContent === 'Score saved.');
+  await page.locator('#result-leaderboard-body .current-player').waitFor();
   assert.match(await page.locator('#player-rank').innerText(), new RegExp(`Best: ${shots} shot${shots === 1 ? '' : 's'}$`));
   assert.match(await page.locator('#win-summary').innerText(), new RegExp(`\\b${shots} shot${shots === 1 ? '' : 's'}\\b`));
   assert.deepEqual(await page.locator('#win-results th').allTextContents(), ['Rank', 'Player', 'Shots']);
@@ -399,7 +399,7 @@ async function animatedMoves(name, options) {
     await closeWin(page, tap);
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await page.evaluate(() => {
-      const read = () => JSON.stringify(['show-results', 'share-replay', 'share-result', 'next-level', 'result-next', 'score-form', 'result-actions']
+      const read = () => JSON.stringify(['show-results', 'next-level', 'result-next', 'score-form', 'result-actions']
         .map(id => { const node = document.getElementById(id); return [id, node.hidden, node.disabled]; }));
       window.graphReplayUi = [read()];
       window.graphReplayObserver = new MutationObserver(() => {
@@ -432,9 +432,7 @@ try {
   ]) {
     const context = await browser.newContext({ ...options, reducedMotion: 'reduce' });
     const page = await context.newPage();
-    const workers = [];
     const submissions = [];
-    page.on('worker', worker => workers.push(worker.url()));
     page.on('request', request => {
       if (request.url().includes('/api/leaderboard') && request.method() === 'POST') submissions.push(request.postDataJSON());
     });
@@ -528,34 +526,6 @@ try {
     await page.locator('#review-controls').waitFor();
     assert.equal(await page.locator('#undo').isDisabled(), true, 'Review cannot mutate a live round');
     await tap(page.locator('#resume-round'));
-    if (name === 'desktop') {
-      assert.deepEqual(workers, [], 'Playing and reviewing create no export worker');
-      await tap(page.locator('#share-replay'));
-      assert.equal(await page.locator('#share-dialog').evaluate(dialog => dialog.open), true);
-      await page.locator('#share-preview').waitFor({ state: 'visible' });
-      await page.locator('#share-preview').evaluate(image => image.decode());
-      const preview = await page.locator('#share-preview').getAttribute('src');
-      assert.equal(workers.length, 1, 'Opening Share replay renders a still image without encoding a GIF');
-      assert.equal(await page.locator('#copy-gif').isEnabled(), true, 'The still image can be copied before downloading');
-      const [download] = await Promise.all([
-        page.waitForEvent('download', { timeout: 30_000 }),
-        tap(page.locator('#download-gif')),
-      ]);
-      assert.equal(await download.failure(), null);
-      const bytes = await readFile(await download.path());
-      assert.equal(bytes.subarray(0, 6).toString('ascii'), 'GIF89a');
-      assert.ok(bytes.length > 1000, 'The replay contains encoded graph frames');
-      assert.equal(workers.length, 2, 'Download starts exactly one GIF worker after the still renderer');
-      assert.ok(workers[0].includes('graph-states-gif-worker'));
-      assert.equal(await page.locator('#share-preview').getAttribute('src'), preview, 'Downloading keeps the still preview');
-      const [repeated] = await Promise.all([
-        page.waitForEvent('download'), tap(page.locator('#download-gif')),
-      ]);
-      assert.deepEqual(await readFile(await repeated.path()), bytes, 'Repeated downloads reuse the encoded GIF');
-      assert.equal(workers.length, 2);
-      assert.equal(await page.locator('#share-status').innerText(), '');
-      await tap(page.locator('#close-share'));
-    }
 
     const pivotScore = await savedScore(page, async () => {
       await page.locator('#level').selectOption('2');
@@ -629,11 +599,6 @@ try {
     assert.equal(dailyPuzzle.acceptingScores, true);
     assert.equal(dailyPuzzle.puzzle.optimalMoves, optimalShots(dailyPuzzle.puzzle), 'The daily payload publishes the exact shot benchmark');
     await savedScore(page, () => solve(page, tap, dailyPuzzle.puzzle), { date: '2026-10-17' }, sequenceCost(solutionForGraph(dailyPuzzle.puzzle)));
-    await tap(page.locator('#share-result'));
-    await page.locator('#share-preview').waitFor({ state: 'visible' });
-    await page.locator('#share-preview').evaluate(image => image.decode());
-    assert.equal(await page.locator('#share-status').innerText(), '', 'Daily results can generate their dated share image');
-    await tap(page.locator('#close-share'));
     await closeWin(page, tap);
     await tap(page.locator('#daily-toggle'));
     await page.locator('#daily-date').selectOption('2026-10-16');

@@ -172,7 +172,7 @@ test('submission locks duplicates, cancels older ranks and refreshes the saved p
   assert.equal(app.requests[0].options.signal.aborted, true);
   app.reply(app.requests[0]); await boardRequest;
   assert.equal(app.scores.player.id, 3);
-  assert.equal(app.get('score-status').textContent, 'Score saved.');
+  assert.equal(app.get('score-status').textContent, '');
   assert.equal(app.get('leaderboard-body').children.length, 2);
   assert.equal(app.get('result-leaderboard-body').children.length, 2);
   const refresh = app.scores.load();
@@ -259,7 +259,7 @@ test('Malformed saved-score responses allow retry and do not cancel a pending va
   const retry = app.submit();
   app.reply(app.requests.at(-1), app.board(5), 201); await retry;
   assert.equal(app.scores.player.id, 5);
-  assert.equal(app.get('score-status').textContent, 'Score saved.');
+  assert.equal(app.get('score-status').textContent, '');
 });
 
 test('Completion mode saves a replay without score fields and renders only names and checked boxes', async context => {
@@ -275,7 +275,7 @@ test('Completion mode saves a replay without score fields and renders only names
   app.reply(app.requests[1], response); await save;
   assert.equal(app.requests[0].options.signal.aborted, true);
   app.reply(app.requests[0]); await loading;
-  assert.equal(app.get('score-status').textContent, 'Completion saved.');
+  assert.equal(app.get('score-status').textContent, '');
   assert.equal(app.get('player-rank'), undefined, 'Completion pages do not need rank markup.');
   for (const id of ['leaderboard-body', 'result-leaderboard-body']) {
     const [row] = app.get(id).children;
@@ -370,7 +370,7 @@ test('Completion retries and round changes retain stale-response and daily guard
   const final = app.submit();
   app.reply(app.requests.at(-1), app.board(6)); await final;
   assert.equal(app.scores.player.id, 6);
-  assert.equal(app.get('score-status').textContent, 'Completion saved.');
+  assert.equal(app.get('score-status').textContent, '');
 });
 
 test('successful manual saves remember the canonical nickname and start at most one automatic save per round', async context => {
@@ -502,7 +502,7 @@ test('storage errors do not turn a successful manual save into a failure', async
   app.reply(app.requests[0], app.board(19)); await save;
   assert.equal(app.scores.player.id, 19);
   assert.equal(app.scores.submitting, false);
-  assert.equal(app.get('score-status').textContent, 'Score saved.');
+  assert.equal(app.get('score-status').textContent, '');
   await app.get('nickname-forget').trigger('click');
   assert.equal(app.get('score-status').textContent, 'Nickname forgotten for this visit.');
   app.scores.reset();
@@ -518,7 +518,7 @@ test('completion-only games automatically save remembered nicknames without rank
   });
   app.reply(app.requests[0], app.board(20, 'Canonical Ada')); await settled();
   assert.equal(app.scores.automatic, false);
-  assert.equal(app.get('score-status').textContent, 'Completion saved.');
+  assert.equal(app.get('score-status').textContent, '');
   assert.equal(app.storage.get(NAME_KEY), 'Canonical Ada');
   assert.equal(app.scores.player.name, 'Canonical Ada');
 });

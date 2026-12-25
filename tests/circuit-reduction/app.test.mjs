@@ -7,7 +7,6 @@ import { layoutMoves } from '../../tools/circuit-reduction/layout-moves.js';
 import { DAILY_START } from '../../src/lib/circuit-reduction/puzzles.js';
 import { dailyBounds, dailyDate } from '../../src/lib/games/daily-calendar.js';
 import { expandGameControls } from '../games/markup.mjs';
-import { replayWorkers } from '../games/replay-worker-fixture.mjs';
 import { TUTORIAL_CIRCUIT, TUTORIAL_STEPS } from '../../src/lib/circuit-reduction/tutorial.js';
 
 const root = new URL('../../', import.meta.url);
@@ -152,7 +151,6 @@ test('circuit controller preserves rounds, validates scoring, cancels stale work
   const originalDateNow = Date.now;
   Date.now = () => Date.parse('2026-10-17T12:00:00Z');
   context.after(() => { Date.now = originalDateNow; });
-  const { ReplayWorker, gifs } = replayWorkers();
   const windowMock = new Element('WINDOW'), requests = [], workers = [], timers = new Map();
   windowMock.location = { search: '' };
   let monotonic = 0;
@@ -170,15 +168,12 @@ test('circuit controller preserves rounds, validates scoring, cancels stale work
   globalThis.setTimeout = (callback, delay) => { const timer = { callback, delay }; timers.set(timer, timer); return timer; };
   globalThis.clearTimeout = timer => timers.delete(timer);
   let failPosting = false;
-  const WorkerMock = class extends ReplayWorker {
-    constructor(url, options) {
-      super(url, options);
-      this.exporting = url.pathname.endsWith('/circuit-reduction-gif-worker.js');
-      if (!this.exporting) workers.push(this);
-    }
+  const WorkerMock = class {
+    constructor() { workers.push(this); }
+    terminate() { this.terminated = true; }
     postMessage(message) {
       if (failPosting) throw new Error('Message could not be posted');
-      if (this.exporting) super.postMessage(message); else this.message = message;
+      this.message = message;
     }
     respond(data) { this.onmessage?.({ data }); }
   };
@@ -187,7 +182,7 @@ test('circuit controller preserves rounds, validates scoring, cancels stale work
   const original = await readFile(scriptURL, 'utf8');
   const instrumented = original
     .replace(/from (['"])(\.\.\/lib\/[^'"]+)\1/g, (_, _quote, path) => `from '${new URL(path, scriptURL).href}'`)
-    .replace(/new URL\(['"](\.\/circuit-reduction(?:-gif)?-worker\.js)['"], import\.meta\.url\)/g, (_, path) => `new URL('${new URL(path, scriptURL).href}')`);
+    .replace(/new URL\(['"](\.\/circuit-reduction-worker\.js)['"], import\.meta\.url\)/g, (_, path) => `new URL('${new URL(path, scriptURL).href}')`);
   await import(`data:text/javascript;base64,${Buffer.from(instrumented).toString('base64')}`);
 
   const click = id => get(id).click();
@@ -337,8 +332,6 @@ test('circuit controller preserves rounds, validates scoring, cancels stale work
   assert.equal(get('replay').closest('.advanced-features'), null);
   assert.equal(get('replay-actions').hidden, true, 'An untouched round has no empty replay row');
   assert.equal(get('replay-result').closest('.advanced-features'), get('result-advanced-features'));
-  assert.equal(get('share-score').parentElement, get('replay-actions'));
-  assert.equal(get('share-result').parentElement, get('result-replay-actions'));
   // Tutorial rules and their reference cards unlock only when introduced.
   for (const button of rules) {
     assert.equal(button.hidden, !LEVELS[0].allowedRules.includes(button.dataset.rule));
@@ -810,13 +803,7 @@ test('circuit controller preserves rounds, validates scoring, cancels stale work
   await click('undo'); await boards(); assert.equal(moveCount(), 0); assert.equal(get('review-controls').hidden, true);
   assert.equal(get('replay-actions').hidden, true, 'Undoing the final move hides the empty replay row');
   await finish({ solution: LEVELS[0].solution });
-  const beforeExport = gifs.length;
-  await click('share-result'); await settle();
-  assert.equal(gifs.length, beforeExport, 'Opening sharing does not encode a replay');
-  click('download-gif'); await settle(); const exportJob = gifs.at(-1);
-  assert.equal(exportJob.round.label, 'Custom circuit'); assert.deepEqual(exportJob.round.circuit, [['.', 'X', 'X', '.']]);
-  await click('restart'); assert.equal(exportJob.worker.terminated, true); assert.equal(get('share-dialog').open, false);
-  exportJob.resolve(new Blob(['GIF89a'], { type: 'image/gif' })); await settle(); assert.equal(get('share-preview').hidden, true);
+  await click('restart');
 
   // An interrupted advisory search leaves an honest status on return and
   // cannot publish an optimum after its worker has been terminated.
@@ -878,23 +865,18 @@ test('circuit controller preserves rounds, validates scoring, cancels stale work
   workers.at(-1).respond({ status: 'optimal', optimalMoves: 1 });
   assert.match(get('custom-status').textContent, /Shortest solution: 1 moves/, 'A search failure does not prevent the next import');
 
-  // Restoring a saved round keeps its result, closes cancelled export UI and
-  // fetches the same player's leaderboard instead of treating it as a new try.
+  // Restoring a saved round fetches the same player's leaderboard.
   await chooseLevel(1); await finish(LEVELS[0]);
   const savedPlayer = { id: 4, rank: 1, name: 'Ada', moves: 1 };
   const savedSubmission = get('score-form').dispatch('submit');
   await reply(requests.at(-1), boardData(savedPlayer), 201); await savedSubmission;
   const savedBoard = boardSignature(), savedMoves = moveCount();
-  await click('share-result'); click('download-gif'); await settle(); const restoredExport = gifs.at(-1);
   await windowMock.dispatch('pagehide');
-  assert.equal(restoredExport.worker.terminated, true);
-  assert.equal(get('share-dialog').open, false, 'Navigation closes the disposed sharing dialog');
   await windowMock.dispatch('pageshow', { persisted: true });
   const restoredRanking = requests.at(-1);
   assert.equal(new URL(restoredRanking.url, 'https://example.test').searchParams.get('player'), String(savedPlayer.id));
   await reply(restoredRanking, boardData(savedPlayer));
   await reply(pendingDaily(), metadata('2026-10-17')); await boards();
-  restoredExport.resolve(new Blob(['GIF89a'], { type: 'image/gif' })); await settle();
   assert.equal(boardSignature(), savedBoard); assert.equal(moveCount(), savedMoves);
   assert.equal(get('win-dialog').open, true); assert.equal(get('score-form').hidden, true);
   assert.equal(get('win-results').hidden, false, 'A BFCache return preserves the saved score');
@@ -919,9 +901,6 @@ test('circuit controller preserves rounds, validates scoring, cancels stale work
   assert.equal(get('replay-result').closest('.advanced-features'), null, 'Daily result replay is directly reachable');
   assert.equal(get('result-replay-actions').parentElement, get('daily-result-actions'));
   assert.equal(get('result-advanced-features').hidden, true, 'Daily results hide the empty nickname disclosure');
-  assert.equal(get('share-score').parentElement, get('daily-replay-actions'));
-  assert.equal(get('share-result').parentElement, get('result-replay-actions'), 'Daily replay and sharing retain one action row');
-  assert.equal(get('daily-replay-actions').hidden, true, 'An unwon daily has no empty share-action block');
   assert.equal(get('daily-result-actions').hidden, false);
   await play(puzzle.solution[0]); const dailyProgress = boardSignature();
   assert.equal(get('replay-actions').hidden, false);
@@ -932,10 +911,7 @@ test('circuit controller preserves rounds, validates scoring, cancels stale work
   assert.equal(boardSignature(), dailyProgress, 'Leaving daily replay inspection preserves the round');
   await loadDaily(today, beforeMidnight, true); assert.equal(moveCount(), 1); assert.equal(boardSignature(), dailyProgress);
   for (const move of puzzle.solution.slice(1)) await play(move);
-  assert.equal(get('daily-replay-actions').hidden, false);
   assert.equal(get('daily-result-actions').hidden, false);
-  assert.equal(get('share-score').closest('.advanced-features'), null, 'Daily sharing stays outside Advanced');
-  assert.equal(get('share-result').closest('.advanced-features'), null);
   assert.equal(get('score-form').hidden, false); const winningBoard = boardSignature();
   const rollover = [...timers.values()].find(timer => timer.delay === 1050); assert.ok(rollover);
   monotonic += 1050; timers.delete(rollover); const refreshing = rollover.callback();
@@ -972,10 +948,7 @@ test('circuit controller preserves rounds, validates scoring, cancels stale work
   assert.equal(get('daily-status').textContent, '');
   assert.equal(boardSignature(), beforeOutage, 'A metadata refresh preserves progress after the outage');
   await click('mode-campaign'); await boards();
-  assert.equal(get('share-score').parentElement, get('replay-actions'), 'Leaving daily restores main Share to the replay row');
-  assert.equal(get('share-result').parentElement, get('result-replay-actions'), 'Leaving daily restores result Share to Advanced');
   assert.equal(get('result-replay-actions').parentElement, get('result-advanced-features'));
-  assert.equal(get('daily-replay-actions').hidden, true);
   assert.equal(get('daily-result-actions').hidden, true);
   await windowMock.dispatch('pagehide'); assert.equal(timers.size, 0, 'Leaving the page cancels refresh/replay/request timers');
   // Generated witnesses are valid independent of the UI and play helper.

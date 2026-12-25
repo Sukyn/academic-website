@@ -352,6 +352,7 @@ async function campaignScores(page, tap, kind, profile, label, requests) {
     assert.ok(Array.isArray(payload.sequence));
     assert.equal(Object.hasOwn(payload, 'date'), false, 'Advanced boards are level-only');
     await page.locator('#win-results').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#score-status').textContent(), '');
     const row = page.locator('#result-leaderboard-body .current-player');
     assert.equal(await row.count(), 1);
     assert.ok((await row.innerText()).includes(nickname));
@@ -361,14 +362,12 @@ async function campaignScores(page, tap, kind, profile, label, requests) {
       assert.equal(await row.locator('td').count(), 2);
       assert.equal(await row.locator('input[type="checkbox"]').isChecked(), true);
       assert.equal(await row.locator('input[type="checkbox"]').isDisabled(), true);
-      assert.equal(await page.locator('#score-status').innerText(), 'Completion saved.');
     } else {
       assert.ok(data.currentPlayer.moves > 0);
       assert.equal(data.currentPlayer.moves, Number.parseInt(await page.locator('#move-count').innerText()));
       assert.equal(await row.locator('td').count(), 3);
       assert.equal(await row.locator('input[type="checkbox"]').count(), 0);
       assert.equal(await row.locator('td').last().innerText(), String(data.currentPlayer.moves));
-      assert.equal(await page.locator('#score-status').innerText(), 'Score saved.');
     }
   }
 }

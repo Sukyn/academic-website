@@ -6,10 +6,9 @@ import { bindNodeDragging } from '../lib/zx-calculus/drag.js';
 import { createTutorial } from '../lib/games/tutorial.js';
 import { createScoreboard } from '../lib/games/scoreboard.js';
 import { createDailySession } from '../lib/games/daily-session.js';
-import { bindDailyControls, formatPuzzleDate, updateDailyHeading } from '../lib/games/daily-ui.js';
+import { bindDailyControls, updateDailyHeading } from '../lib/games/daily-ui.js';
 import { startDailyFromLink } from '../lib/games/daily-links.js';
 import { createStepReplay } from '../lib/games/step-replay.js';
-import { createReplayShare } from '../lib/games/replay-share.js';
 import { createMoveTimeline } from '../lib/games/move-timeline.js';
 import { createCustomPuzzleJson } from '../lib/games/custom-puzzle-json.js';
 import { createRulePalette } from '../lib/games/rule-palette.js';
@@ -40,7 +39,6 @@ const recordable = () => mode === 'campaign' || (mode === 'daily' && daily.info?
   daily.serverTime() >= daily.info.opensAt && daily.serverTime() < daily.info.closesAt);
 const selector = () => mode === 'campaign' ? { game: GAME, level: levelIndex + 1 } : mode === 'daily' ? { game: GAME, date: puzzleDate } : null;
 const allowedRules = () => mode === 'campaign' ? LEVELS[levelIndex].rules : coreRules;
-const sharing = createReplayShare({ get, createWorker: () => new Worker(new URL('./zx-calculus-gif-worker.js', import.meta.url), { type: 'module' }) });
 const scores = createScoreboard({ get, selector, sequence: () => sequence, update: () => update(false),
   canSubmit: () => !blocked() && !editing && recordable() && puzzleSolved(diagram),
   onDailyClosed: () => { daily.info.acceptingScores = false; daily.refresh(); },
@@ -178,9 +176,6 @@ function update(board = true) {
   get('win-summary').textContent = `Diagram simplified in ${sequence.length} ${sequence.length === 1 ? 'move' : 'moves'}.`;
   for (const id of ['replay', 'replay-result']) get(id).disabled = locked || editing || !sequence.length || review.playing;
   get('replay').hidden = mode === 'tutorial' || editing || !sequence.length;
-  for (const id of ['share-replay', 'share-result']) {
-    get(id).hidden = mode === 'tutorial' || !won || !sequence.length; get(id).disabled = daily.loading || Boolean(animation);
-  }
   get('review-controls').hidden = !reviewing;
   get('review-note').textContent = reviewing ? `Rewrite ${review.step} / ${sequence.length}` : '';
   renderTimeline(sequence, { step: review.step, disabled: daily.loading || Boolean(animation) || review.playing || editing });
@@ -206,7 +201,7 @@ function startAnimation(scene, duration) {
   get('zx-board').setAttribute('aria-busy', 'true');
   return job;
 }
-function closeResult() { sharing.close(); get('win-dialog').close(); }
+function closeResult() { get('win-dialog').close(); }
 function reset() {
   if (tutorial.active && !tutorial.executing || daily.loading) return;
   dragging.cancel(); cancelAnimation(); review.clear(); closeResult(); get('zx-rule-options').close(); scores.reset();
@@ -257,15 +252,6 @@ async function playMove(move) {
     cancelAnimation(); update(); get('status').textContent = error.message; return false;
   }
 }
-function share(source) {
-  if (mode === 'tutorial' || editing || daily.loading || animation || !puzzleSolved(diagram) || !sequence.length) return;
-  if (review.step !== null) { review.clear(); update(); }
-  sharing.open(source, {
-    puzzle, sequence, views,
-    label: mode === 'daily' ? 'Daily puzzle · ' + formatPuzzleDate(puzzleDate) : mode === 'campaign' ? 'Level · ' + (levelIndex + 1) : 'Custom puzzle',
-  }, `zx-calculus-${mode === 'daily' ? puzzleDate : mode === 'campaign' ? levelIndex + 1 : 'custom'}.gif`);
-}
-
 get('zx-board').addEventListener('click', event => {
   if (blocked()) return;
   const control = event.target.closest('button, [data-edge-hit]'); if (!control || control.disabled) return;
@@ -318,12 +304,11 @@ click('replay', review.play); click('replay-result', review.play); click('resume
 get('sequence').addEventListener('click', event => {
   const button = event.target.closest('[data-step]'); if (button && !button.disabled) review.inspect(Number(button.dataset.step));
 });
-click('share-replay', () => share(get('share-replay'))); click('share-result', () => share(get('share-result')));
 bindGameDialogs(get); get('score-form').addEventListener('submit', scores.submit);
 document.addEventListener('keydown', event => handleRoundShortcut(event, { blocked: get('zx-rule-options').open || tutorial.active && !tutorial.executing,
   undo: () => get('undo').click(), reset }));
 window.addEventListener('pageshow', event => { if (event.persisted) { review.clear(); update(); daily.refresh(); scores.load(); } });
-window.addEventListener('pagehide', () => { dragging.cancel(); cancelAnimation(); review.clear(); daily.cancel(); scores.dispose(); sharing.close(); customJson.close(); get('zx-rule-options').close(); });
+window.addEventListener('pagehide', () => { dragging.cancel(); cancelAnimation(); review.clear(); daily.cancel(); scores.dispose(); customJson.close(); get('zx-rule-options').close(); });
 const customJson = createCustomPuzzleJson({ get, game: GAME,
   exportPuzzle: () => editing ? diagram : puzzle, importPuzzle: value => setPuzzle('random', value),
 });

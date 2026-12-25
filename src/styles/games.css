@@ -43,14 +43,14 @@
   .quantum-game .daily-heading { margin-top: .75rem; font-family: var(--font-ui); }
   .quantum-game #daily-title { margin: 0; color: var(--color-heading); font-variant-numeric: tabular-nums; }
   .quantum-game .round-controls { position: relative; max-width: 37rem; margin: .9rem auto 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .7rem; font-family: var(--font-ui); font-size: .85rem; }
-  .quantum-game .round-controls .button, .quantum-game .advanced-features .button, .quantum-game .review-controls .button, .quantum-game .replay-actions .button, .quantum-game .share-actions .button { padding: .35rem .65rem; font-size: .85rem; }
+  .quantum-game .round-controls .button, .quantum-game .advanced-features .button, .quantum-game .review-controls .button, .quantum-game .replay-actions .button, .quantum-game .puzzle-json-actions .button { padding: .35rem .65rem; font-size: .85rem; }
   .quantum-game .round-controls .button { background: transparent; }
   .quantum-game summary { cursor: pointer; color: var(--color-muted); }
   .quantum-game .advanced-features { max-width: 37rem; margin: .7rem auto 0; font-family: var(--font-ui); font-size: .85rem; text-align: center; }
   .quantum-game .advanced-features > summary { width: fit-content; min-height: 2rem; margin-inline: auto; padding: .35rem .5rem; }
   .quantum-game .advanced-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .7rem; margin-top: .6rem; }
   .quantum-game .advanced-features .button { min-height: 2rem; min-width: 2rem; }
-  .quantum-game .replay-actions, .quantum-game .share-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .7rem; }
+  .quantum-game .replay-actions, .quantum-game .puzzle-json-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .7rem; }
   .quantum-game .daily-replay-actions { max-width: 37rem; margin: .7rem auto 0; font-family: var(--font-ui); }
   .quantum-game #result-replay-actions { margin-top: .6rem; }
   .quantum-game #sequence, .quantum-game #best-count { max-width: 37rem; margin: .9rem auto 0; min-height: 1.5em; text-align: center; overflow-wrap: anywhere; font-family: var(--font-mono); color: var(--color-muted); font-size: .8rem; }
@@ -94,9 +94,7 @@
   .quantum-game .win-dialog table { font-size: .85rem; line-height: 1.35; }
   .quantum-game .win-dialog table th, .quantum-game .win-dialog table td { padding: .25rem .5rem; }
   .quantum-game .result-actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .7rem; margin-top: 1.2rem; }
-  .quantum-game .share-dialog h2 { padding-right: 1.5rem; }
-  .quantum-game #share-preview { display: block; width: 100%; max-height: 60vh; object-fit: contain; margin: 1rem auto; }
-  .quantum-game .share-actions { margin-top: 1rem; }
+  .quantum-game .puzzle-json-actions { margin-top: 1rem; }
   .quantum-game .custom-json-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: .6rem; width: 100%; max-width: 37rem; margin: .7rem auto 0; font-family: var(--font-ui); }
   .quantum-game .custom-json-actions .button { padding: .35rem .65rem; font-size: .85rem; }
   .quantum-game .puzzle-json-dialog h2 { padding-right: 1.5rem; }

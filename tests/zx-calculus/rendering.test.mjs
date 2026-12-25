@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diagramLayout, constrainNodePosition, drawDiagram, drawDiagramNode, nodeGlyph, phaseSector, PHASE_RADIUS, renderDiagram, ruleGlyph, hopfResultGlyph, updateDiagramPositions, ZX_COLORS } from '../../src/lib/zx-calculus/rendering.js';
+import { diagramLayout, constrainNodePosition, drawDiagramNode, nodeGlyph, phaseSector, PHASE_RADIUS, renderDiagram, ruleGlyph, hopfResultGlyph, updateDiagramPositions, ZX_COLORS } from '../../src/lib/zx-calculus/rendering.js';
 import { applyMove } from '../../src/lib/zx-calculus/engine.js';
 import { dailyPuzzle } from '../../src/lib/zx-calculus/leaderboard.js';
 
@@ -266,16 +266,6 @@ test('selected wires are visibly highlighted and remain selected through drag re
   assert.ok(descendants(container).filter(element => element.attributes['data-zx-edge'] !== undefined).every(path => path.attributes.stroke === ZX_COLORS.wire));
 });
 
-test('canvas rendering uses the same curves and phase sectors without needing a document or fonts', () => {
-  const paths = [], circles = [];
-  const ctx = { save() {}, restore() {}, translate() {}, scale() {}, beginPath() {}, closePath() {}, moveTo() {}, stroke() {}, fill() {}, arc(...args) { circles.push(args); }, fillRect() {}, quadraticCurveTo(...points) { paths.push(points); } };
-  const layout = drawDiagram(ctx, sample, { x: 20, y: 10, width: 800, height: 450 });
-  assert.equal(paths.length, sample.edges.length);
-  assert.deepEqual(paths, layout.edges.map(edge => [edge.control.x, edge.control.y, edge.b.x, edge.b.y]));
-  assert.deepEqual(circles.filter(circle => circle[2] === PHASE_RADIUS), [[layout.positions.get(5).x, layout.positions.get(5).y, PHASE_RADIUS, -Math.PI / 2, Math.PI]]);
-  assert.equal(drawDiagram(ctx, identity, { x: 0, y: 0, width: 100, height: 60 }).positions.size, 4);
-});
-
 test('each phase uses matching clockwise SVG sectors, canvas arcs, glyphs and accessible turns in both colours', context => {
   const create = dom(context);
   for (const kind of ['z', 'x']) for (let phase = 0; phase < 4; phase++) {
@@ -288,9 +278,9 @@ test('each phase uses matching clockwise SVG sectors, canvas arcs, glyphs and ac
     assert.equal(descendants(nodeGlyph(kind, phase)).filter(sector => sector.attributes.class === 'zx-phase-sector').length, phase ? 1 : 0);
     const name = `${kind === 'z' ? 'Green' : 'Red'} spider, ${phaseSector(phase).label}`;
     assert.equal(symbols.find(element => element.dataset.node === '4').attributes['aria-label'], name);
-    const circles = [], ctx = { save() {}, restore() {}, translate() {}, scale() {}, beginPath() {}, closePath() {}, moveTo() {}, stroke() {}, fill() {}, arc(...args) { circles.push(args); }, quadraticCurveTo() {} };
-    drawDiagram(ctx, diagram, { x: 0, y: 0, width: 400, height: 216 });
+    const circles = [], ctx = { beginPath() {}, closePath() {}, moveTo() {}, stroke() {}, fill() {}, arc(...args) { circles.push(args); } };
     const point = layout.positions.get(4);
+    drawDiagramNode(ctx, kind, point.x, point.y, { phase });
     assert.deepEqual(circles.filter(circle => circle[2] === PHASE_RADIUS), phase ? [[point.x, point.y, PHASE_RADIUS, phaseSector(phase).startAngle, phaseSector(phase).endAngle]] : []);
   }
 });

@@ -9,9 +9,8 @@ import { LEVELS, DAILY_START } from '../lib/circuit-reduction/puzzles.js';
 import { createScoreboard } from '../lib/games/scoreboard.js';
 import { createDailySession } from '../lib/games/daily-session.js';
 import { startDailyFromLink } from '../lib/games/daily-links.js';
-import { createReplayShare } from '../lib/games/replay-share.js';
 import { createStepReplay } from '../lib/games/step-replay.js';
-import { formatPuzzleDate, bindDailyControls, updateDailyHeading } from '../lib/games/daily-ui.js';
+import { bindDailyControls, updateDailyHeading } from '../lib/games/daily-ui.js';
 import { createCustomPuzzleJson } from '../lib/games/custom-puzzle-json.js';
 import { bindGameDialogs, handleRoundShortcut, rectangleCells, updateModeMenu, updateResultMenu, updateLevelControls } from '../lib/games/controls.js';
 import { expandSelection, toggleSelection } from '../lib/games/circuit-selection.js';
@@ -48,9 +47,6 @@ function cancelSelectionDrag() {
 }
 function clearSelection() { cancelSelectionDrag(); selection.clear(); selectionAnchor = null; }
 function cancelSearch() { searchWorker?.terminate(); searchWorker = null; }
-const sharing = createReplayShare({ get,
-  createWorker: () => new Worker(new URL('./circuit-reduction-gif-worker.js', import.meta.url), { type: 'module' }),
-});
 const customJson = createCustomPuzzleJson({ get, game: 'circuit-simplification',
   exportPuzzle: () => ({ circuit: cloneCircuit(editing ? circuit : level.circuit) }),
   importPuzzle: value => playCustom(customCircuit(value)),
@@ -100,7 +96,7 @@ guide = createTutorial({
   get, isBlocked: () => daily.loading,
   onRender: focus => rulePalette.prioritize(focus?.dataset.rule),
   renderText: (node, text) => renderCircuitInstruction(node, text, { singleWire: true }),
-  controls: '[data-cell], [data-space], [data-rule], #undo, #restart, #compact-identities, #replay, #replay-result, #share-score, #share-result, #show-results',
+  controls: '[data-cell], [data-space], [data-rule], #undo, #restart, #compact-identities, #replay, #replay-result, #show-results',
   onReset: () => setPuzzle('tutorial', { circuit: cloneCircuit(TUTORIAL_CIRCUIT), optimalMoves: null }),
   onLeave: () => { cancelAnimation(); review.clear(); clearSelection(); },
   steps: TUTORIAL_STEPS.map(({ text, target, layout, move }) => {
@@ -224,11 +220,6 @@ function update({ board = true } = {}) {
   for (const id of ['replay', 'replay-result']) get(id).disabled = Boolean(animation) || editing || daily.loading || !sequence.length || review.playing;
   get('replay').hidden = mode === 'tutorial' || editing || !sequence.length;
   get('replay-actions').hidden = get('replay').hidden;
-  for (const id of ['share-score', 'share-result']) { get(id).hidden = mode === 'tutorial' || !won || !sequence.length; get(id).disabled = Boolean(animation) || daily.loading; }
-  const share = get('share-score'), dailyActions = get('daily-replay-actions');
-  const shareDestination = mode === 'daily' ? dailyActions : get('replay-actions');
-  if (share.parentElement !== shareDestination) shareDestination.appendChild(share);
-  dailyActions.hidden = mode !== 'daily' || share.hidden;
   updateResultMenu(get, mode === 'daily');
   get('review-controls').hidden = review.step === null;
   get('review-note').textContent = review.step === null ? '' : `Step ${review.step} / ${sequence.length}`;
@@ -247,7 +238,7 @@ function update({ board = true } = {}) {
 }
 
 function resetScore() {
-  sharing.close(); scores.reset(); winDialog.close();
+  scores.reset(); winDialog.close();
 }
 function reset() {
   if (tutorialLocked() || daily.loading) return;
@@ -324,11 +315,6 @@ function playCustom(custom) {
   worker.onerror = event => { event?.preventDefault(); finish(); };
   worker.onmessageerror = () => finish();
   try { worker.postMessage({ circuit: custom }); } catch { finish(); }
-}
-
-function share(source) {
-  if (animation || mode === 'tutorial' || editing || daily.loading || !puzzleSolved(circuit) || !sequence.length) return;
-  sharing.open(source, { label: mode === 'daily' ? `Daily puzzle : ${formatPuzzleDate(level.date)}` : mode === 'campaign' ? `Level : ${level.id}` : 'Custom circuit', circuit: cloneCircuit(level.circuit), sequence: sequence.map(move => ({ ...move })), optimalMoves: level?.optimalMoves ?? null }, `circuit-simplification-${level?.date ?? (mode === 'campaign' ? `level-${level.id}` : 'custom')}.gif`);
 }
 
 get('circuit-board').addEventListener('click', event => {
@@ -423,7 +409,6 @@ onClick('save-circuit', () => {
 });
 onClick('compact-identities', () => playMove({ rule: 'compact-identities', row: 0, column: 0 }));
 onClick('replay', review.play); onClick('replay-result', review.play); onClick('resume-round', () => { review.clear(); update(); });
-onClick('share-score', () => share(get('share-score'))); onClick('share-result', () => share(get('share-result')));
 bindGameDialogs(get);
 get('score-form').addEventListener('submit', scores.submit);
 document.addEventListener('keydown', event => {
@@ -463,7 +448,7 @@ window.addEventListener('pagehide', () => {
   guide.leave();
   cancelTouchPress(); cancelSelectionDrag(); review.clear(); daily.cancel(); scores.dispose();
   if (searchWorker) get('custom-status').textContent = 'Identity verified. Shortest solution is unavailable.';
-  cancelSearch(); sharing.close(); customJson.close();
+  cancelSearch(); customJson.close();
 });
 for (const button of ruleButtons) {
   const rule = getRule(button.dataset.rule);

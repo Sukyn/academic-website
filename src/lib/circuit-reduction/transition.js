@@ -97,7 +97,6 @@ export function createRewriteTransition(before, after, move) {
 const clamp = value => Math.max(0, Math.min(1, value));
 const smooth = value => { const t = clamp(value); return t * t * (3 - 2 * t); };
 
-/** Shared timing for the live SVG overlay and the exported canvas frames. */
 export function transitionSample(item, progress) {
   const time = clamp(Number.isFinite(progress) ? progress : 0);
   // Hold the matched block, approach its meeting point, then cancel and settle.

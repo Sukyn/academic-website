@@ -114,13 +114,12 @@ function strokeCurve(ctx, curve, start = 0, end = 1) {
 }
 
 /** Geometry interpolation only: no layout, graph queries, DOM access or validation. */
-export function drawRewriteFrame(ctx, scene, progress, rect) {
+export function drawRewriteFrame(ctx, scene, progress) {
   const p = clamp(progress), fusion = p > .15 && p < .84 ? scene.phaseFusion : null;
   const movement = ease((p - .15) / (fusion ? .3 : .45)), appearance = ease((p - .16) / .29), disappearance = 1 - ease((p - .55) / .29);
   const phaseChange = ease((p - .35) / .49);
   const fusionSize = fusion ? 1 + .45 * ease((p - .4) / .1) * (1 - ease((p - .75) / .09)) : 1;
-  const scale = rect.scale ?? Math.min(rect.width / scene.width, rect.height / scene.height);
-  ctx.save(); ctx.translate(rect.x + (rect.width - scene.width * scale) / 2, rect.y + (rect.height - scene.height * scale) / 2); ctx.scale(scale, scale);
+  ctx.save();
   ctx.strokeStyle = ZX_COLORS.wire; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
   if (scene.colorWires) {
     // Subdivision never fades a wire; a short crowded wire can gently bow to make room.
@@ -200,7 +199,6 @@ export function animateDiagramMove(container, scene, { duration = rewriteDuratio
   svg.style.visibility = 'hidden'; stage.appendChild(canvas);
   container.scrollLeft = scroll;
   ctx.scale(dpr, dpr);
-  const rect = { x: 0, y: 0, width: scene.width, height: scene.height, scale: 1 };
   let frame, settled = false, resolve, lastDraw = -1;
   const finished = new Promise(done => { resolve = done; });
   const finish = completed => {
@@ -221,7 +219,7 @@ export function animateDiagramMove(container, scene, { duration = rewriteDuratio
       const progress = clamp((now - start) / duration);
       const drawProgress = progress <= .15 ? 0 : progress >= .84 ? 1 : progress;
       if (drawProgress !== lastDraw) {
-        ctx.clearRect(0, 0, scene.width, scene.height); drawRewriteFrame(ctx, scene, drawProgress, rect);
+        ctx.clearRect(0, 0, scene.width, scene.height); drawRewriteFrame(ctx, scene, drawProgress);
         lastDraw = drawProgress;
       }
       if (progress >= 1) finish(true); else frame = view.requestAnimationFrame(tick);

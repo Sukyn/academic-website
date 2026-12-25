@@ -49,7 +49,6 @@ import '../../styles/zx-calculus.css';
             <summary>Advanced</summary>
             <div class="replay-actions" id="replay-actions">
               <button class="button ghost" id="replay" type="button" hidden>See the replay</button>
-              <button class="button ghost" id="share-replay" type="button" hidden>Share your replay</button>
             </div>
             <div id="sequence" role="group" aria-label="Rewrites in chronological order"></div>
             <GameJsonActions />
@@ -62,7 +61,7 @@ import '../../styles/zx-calculus.css';
         <GameLeaderboard />
       </div>
     </div>
-    <GameDialogs gameTitle="ZX simplification">
+    <GameDialogs>
       <Fragment slot="rules">
         <p>Reach the two straight wires. Select spiders or a wire, then choose an equation.</p>
         <p>Count clockwise in quarter turns. After a full turn, the fill resets.</p>

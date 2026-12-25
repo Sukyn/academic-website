@@ -52,7 +52,7 @@ for (const optional of [[], ['check-daily-puzzles'], ['daily-games']]) {
   });
 }
 
-test('shared result fixtures keep campaign boards while daily and sharing controls are optional', async () => {
+test('shared result fixtures keep campaign boards while daily controls are optional', async () => {
   const component = async name => (await readFile(new URL(`../../src/components/games/${name}.astro`, import.meta.url), 'utf8'))
     .replace(/^---[\s\S]*?---/, '');
   const defaults = await expandGameControls('<GameRulesDialog><p>Rules content</p></GameRulesDialog><GameResultDialog><Fragment slot="result-actions"><button id="forwarded-action">Forwarded</button></Fragment></GameResultDialog><GameRoundControls />', component);
@@ -60,18 +60,18 @@ test('shared result fixtures keep campaign boards while daily and sharing contro
   assert.match(defaults, /aria-label="Close popup"/); assert.match(defaults, /id="win-title">GG/);
   assert.match(defaults, /id="show-results"/); assert.match(defaults, />Scores<\/button>/);
   assert.match(defaults, /id="result-next"/);
-  for (const id of ['score-form', 'share-result', 'player-name', 'check-daily-puzzles', 'daily-result-actions', 'forwarded-action']) {
+  for (const id of ['score-form', 'player-name', 'check-daily-puzzles', 'daily-result-actions', 'forwarded-action']) {
     assert.match(defaults, new RegExp(`id="${id}"`));
   }
-  const advanced = await expandGameControls('<GameResultDialog title="Circuit complete" closeLabel="Close result" sharing={false} daily={false} /><GameRoundControls><button id="tidy">Tidy</button></GameRoundControls><GameHoleControls /><GameAutofocus />', component);
+  const advanced = await expandGameControls('<GameResultDialog title="Circuit complete" closeLabel="Close result" daily={false} /><GameRoundControls><button id="tidy">Tidy</button></GameRoundControls><GameHoleControls /><GameAutofocus />', component);
   assert.match(advanced, /id="win-title">Circuit complete/); assert.match(advanced, /aria-label="Close result"/);
   for (const id of ['undo', 'restart', 'tidy', 'erase-gate', 'autofocus', 'show-results', 'score-form', 'player-name',
     'result-leaderboard-body', 'player-rank', 'nickname-form', 'replay-result']) assert.match(advanced, new RegExp(`id="${id}"`));
-  for (const id of ['share-dialog', 'share-result', 'win-practice', 'daily-result-actions', 'check-daily-puzzles']) {
+  for (const id of ['win-practice', 'daily-result-actions', 'check-daily-puzzles']) {
     assert.doesNotMatch(advanced, new RegExp(`id="${id}"`));
   }
   assert.match(advanced, /id="autofocus"[^>]*aria-pressed="false"/);
-  const completed = await expandGameControls('<GameResultDialog completionOnly sharing={false} daily={false} />', component);
+  const completed = await expandGameControls('<GameResultDialog completionOnly daily={false} />', component);
   assert.match(completed, />Save completion<\/button>/); assert.match(completed, /<th scope="col">Completed<\/th>/);
   assert.doesNotMatch(completed, /id="player-rank"|<th scope="col">Rank<\/th>/);
   assert.match(completed, /id="result-actions"\s*>/);
@@ -79,7 +79,6 @@ test('shared result fixtures keep campaign boards while daily and sharing contro
   const dailyCompleted = await expandGameControls('<GameResultDialog completionOnly />', component);
   assert.match(dailyCompleted, /id="daily-result-actions"/);
   assert.match(dailyCompleted, /id="replay-result"/);
-  assert.match(dailyCompleted, />Share your replay<\/button>/);
   assert.doesNotMatch(dailyCompleted, /id="win-practice"|id="player-rank"|<th scope="col">Rank<\/th>/);
 });
 

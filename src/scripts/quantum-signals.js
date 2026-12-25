@@ -7,7 +7,6 @@ import { animateFlow, flowElements } from '../lib/quantum-signals/animation.js';
 import { createScoreboard } from '../lib/games/scoreboard.js';
 import { createDailySession } from '../lib/games/daily-session.js';
 import { startDailyFromLink } from '../lib/games/daily-links.js';
-import { createReplayShare } from '../lib/games/replay-share.js';
 import { createStepReplay } from '../lib/games/step-replay.js';
 import { createCircuitViewport } from '../lib/games/circuit-viewport.js';
 import { createPuzzleResult } from '../lib/games/puzzle-result.js';
@@ -33,9 +32,6 @@ const mobileTutorial = window.matchMedia('(max-width: 600px), (max-height: 500px
 const tutorialBlocked = () => tutorial.active && !tutorial.executing;
 const canRecord = () => mode === 'campaign' || mode === 'daily';
 const selector = () => mode === 'tutorial' || mode === 'random' ? null : { game: GAME, ...(mode === 'daily' ? { date: puzzle.date } : { level: campaignIndex + 1 }) };
-const sharing = createReplayShare({ get,
-  createWorker: () => new Worker(new URL('./quantum-signals-gif-worker.js', import.meta.url), { type: 'module' }),
-});
 const completions = createScoreboard({
   get, selector, completionOnly: true, sequence: () => sequence, update: () => update({ board: false }),
   canSubmit: () => !daily.loading && canRecord() && isWon(),
@@ -59,7 +55,7 @@ const review = createStepReplay({
   onEnter: () => get('win-dialog').close(), onChange: () => update({ follow: true }),
 });
 
-function closeResult() { sharing.close(); get('win-dialog').close(); }
+function closeResult() { get('win-dialog').close(); }
 const holeButton = id => id ? get('signal-board').querySelector('[data-hole="' + id + '"]') : null;
 function focusSelected() { holeButton(selected)?.focus({ preventScroll: true }); }
 const viewport = createCircuitViewport(get('signal-scroll'), get('flow-scroll'), left => pinFlowLabels(get('signal-flow'), left));
@@ -199,7 +195,6 @@ function update({ board = true, follow = false, animateFrom = null } = {}) {
   get('show-results').hidden = mode === 'tutorial' || !won;
   for (const id of ['replay', 'replay-result']) get(id).disabled = daily.loading || !sequence.length || review.playing;
   get('replay').hidden = mode === 'tutorial' || !sequence.length;
-  for (const id of ['share-replay', 'share-result']) { get(id).hidden = mode === 'tutorial' || !won || !sequence.length; get(id).disabled = daily.loading; }
   updateResultMenu(get, mode === 'daily');
   get('review-controls').hidden = review.step === null;
   get('review-note').textContent = review.step === null ? '' : 'Placement ' + review.step + ' / ' + sequence.length;
@@ -262,13 +257,6 @@ function place(gate) {
     return job ? job.finished.then(completed => completed && placements === next) : true;
   } catch (error) { get('status').textContent = error.message; return false; }
 }
-function share(source) {
-  if (tutorial.active || daily.loading || !isWon() || !sequence.length) return;
-  sharing.open(source, { label: mode === 'daily' ? 'Daily puzzle : ' + formatPuzzleDate(puzzle.date) : mode === 'campaign' ? 'Level : ' + (campaignIndex + 1) : 'Custom circuit',
-    puzzle: validatePuzzle(puzzle), sequence: sequence.map(move => ({ ...move })) },
-  'quantum-signals-' + (puzzle.date ?? (mode === 'campaign' ? campaignIndex + 1 : 'custom')) + '.gif');
-}
-
 for (const button of choices) button.addEventListener('click', () => place(button.dataset.choice));
 for (const type of ['click', 'focusin']) get('signal-board').addEventListener(type, event => {
   const hole = event.target.closest('[data-hole]');
@@ -302,7 +290,6 @@ onClick('replay', review.play); onClick('replay-result', review.play); onClick('
 get('sequence').addEventListener('click', event => {
   const button = event.target.closest('[data-step]'); if (button && !button.disabled) review.inspect(Number(button.dataset.step));
 });
-onClick('share-replay', () => share(get('share-replay'))); onClick('share-result', () => share(get('share-result')));
 for (const id of ['edit-circuit', 'new-circuit']) onClick(id, () => {
   if (mode !== 'random' || daily.loading) return;
   editor.load(id === 'edit-circuit' ? puzzle : undefined);
@@ -324,7 +311,7 @@ window.addEventListener('pageshow', event => {
   review.clear(); update({ follow: true });
   daily.refresh(); completions.load();
 });
-window.addEventListener('pagehide', () => { flowAnimation?.cancel(); review.clear(); daily.cancel(); completions.dispose(); sharing.close(); customJson.close(); });
+window.addEventListener('pagehide', () => { flowAnimation?.cancel(); review.clear(); daily.cancel(); completions.dispose(); customJson.close(); });
 const editor = createPuzzleEditor({ get, onPlay: custom => setPuzzle('random', custom) });
 const customJson = createCustomPuzzleJson({ get, game: GAME, exportPuzzle: () => puzzleData(puzzle), importPuzzle(value) {
   const custom = validateCustomPuzzle(value); editor.load(custom); setPuzzle('random', custom);

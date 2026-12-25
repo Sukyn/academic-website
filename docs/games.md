@@ -1,7 +1,7 @@
 # Game maintenance
 
 Game logic lives in `src/lib/<game>/`; controllers and workers live in `src/scripts/`.
-Shared components, controls, tutorials, daily transport, scoring and replay exports live in `src/components/games/` and `src/lib/games/`.
+Shared components, controls, tutorials, daily transport, scoring and replay controls live in `src/components/games/` and `src/lib/games/`.
 Browser tests are in `tests/browser/`, with shared fixtures under `tests/browser/helpers/`.
 Score setup and backups are covered in [development](development.md).
 
@@ -60,7 +60,6 @@ The equations are a subset of the [controlled-PROP presentation](https://arxiv.o
 Puzzles belong to the numbered chain's local-Clifford orbit. Local complementation costs one shot; a pivot costs three.
 A cached breadth-first search gives exact optima using local complementations, since a pivot cannot shorten that distance.
 Clifford corrections are reduced independently on each wire and appear under Advanced.
-Live and GIF replays share animation geometry and timing; long GIF histories are sampled to bound export work.
 Custom JSON contains only `vertices` and zero-based `edges`.
 
 ## ZX simplification
@@ -71,11 +70,10 @@ Colour change absorbs Hadamards when every leg has one and adds them otherwise; 
 The rule palette is shared with circuit simplification.
 
 Node positions remain fixed through rewrites. Undo and replay keep layouts in memory, separately from puzzle JSON and scores.
-Live play and GIFs share animation geometry; reduced motion skips live animation.
+Reduced motion skips the animation.
 Named-level verification sequences live in `tests/fixtures/zx-calculus/solutions.json`.
 
 ## Daily puzzles
 
 Seeds, Paris midnight, archives, outages and offline practice use the shared daily modules.
 Preserve published versions and stable seeds when refactoring generators. Past puzzles remain practice after scoring closes.
-Replay images are prepared on Share; GIF encoding starts only on Download.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CORRECTION_LABELS, CORRECTION_SIZE, correctionGlyph, drawCorrection } from '../../src/lib/graph-states/correction-graphics.js';
+import { CORRECTION_LABELS, CORRECTION_SIZE, correctionGlyph } from '../../src/lib/graph-states/correction-graphics.js';
 
 test('phase gates use green split dots with transparent cuts in opposite diagonal directions', context => {
   const original = globalThis.document;
@@ -42,26 +42,4 @@ test('phase gates use green split dots with transparent cuts in opposite diagona
     }
   }
   assert.deepEqual(diagonals, [-1, 1], 'S uses a slash; its inverse uses a backslash.');
-});
-
-test('canvas phase symbols fit the same compact envelope without drawing text', () => {
-  for (const gate of ['H', 'X', 'Z', 'S', 'SDG']) {
-    const coordinates = [], operations = [];
-    const ctx = Object.fromEntries(['beginPath', 'moveTo', 'lineTo', 'bezierCurveTo', 'arc', 'closePath', 'fill', 'stroke', 'fillRect']
-      .map(method => [method, (...points) => {
-        operations.push(method);
-        if (['moveTo', 'lineTo', 'bezierCurveTo'].includes(method)) coordinates.push(...points);
-      }]));
-    ctx.fillText = () => assert.fail('Canvas gates must not depend on text rendering.');
-    drawCorrection(ctx, gate, 0, 0);
-    assert.ok(coordinates.every(value => Number.isFinite(value) && Math.abs(value) < CORRECTION_SIZE / 2));
-    if (gate.startsWith('S')) {
-      assert.equal(operations.filter(method => method === 'fill').length, 1);
-      assert.equal(operations.filter(method => method === 'arc').length, 2);
-      assert.equal(operations.filter(method => method === 'closePath').length, 2);
-      assert.equal(operations.filter(method => method === 'stroke').length, 0);
-      assert.equal(operations.filter(method => method === 'fillRect').length, 0);
-      assert.equal(ctx.fillStyle, '#9ad9d1');
-    }
-  }
 });

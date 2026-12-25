@@ -67,7 +67,7 @@ test('a colour change grows its boxes on opaque wires while a roomy route stays 
       stroke() { if (this.strokeStyle === ZX_COLORS.wire && path.length === 6) wires.push({ path, alpha: this.globalAlpha }); },
       arc() {}, fill() {}, fillRect() {}, closePath() {},
     };
-    drawRewriteFrame(ctx, scene, progress, { x: 0, y: 0, width: scene.width, height: scene.height });
+    drawRewriteFrame(ctx, scene, progress);
     assert.ok(wires.length > 0 && wires.every(wire => wire.alpha === 1), `Wires stay opaque at ${progress}`);
   }
 });

@@ -459,16 +459,3 @@ export function drawDiagramNode(ctx, kind, x, y, { scale = 1, phase = 0 } = {}) 
     drawPhaseSector(ctx, x, y, (phase % 4 + 4) % 4, { scale });
   }
 }
-
-/** Clean, worker-compatible canvas counterpart for still images and replay frames. */
-export function drawDiagram(ctx, diagram, rect, { positions, width, height, layout: suppliedLayout } = {}) {
-  const layout = suppliedLayout || diagramLayout(diagram, { positions, width, height }), scale = Math.min(rect.width / layout.width, rect.height / layout.height);
-  ctx.save(); ctx.translate(rect.x + (rect.width - layout.width * scale) / 2, rect.y + (rect.height - layout.height * scale) / 2); ctx.scale(scale, scale);
-  ctx.strokeStyle = ZX_COLORS.wire; ctx.lineWidth = 2.5; ctx.lineCap = 'round';
-  for (const edge of layout.edges) { ctx.beginPath(); ctx.moveTo(edge.a.x, edge.a.y); ctx.quadraticCurveTo(edge.control.x, edge.control.y, edge.b.x, edge.b.y); ctx.stroke(); }
-  for (const node of diagram.nodes) if (node.kind !== 'boundary') {
-    const { x, y } = layout.positions.get(node.id);
-    drawDiagramNode(ctx, node.kind, x, y, { phase: node.phase });
-  }
-  ctx.restore(); return layout;
-}

@@ -22,7 +22,7 @@ export async function expandGameControls(html, component) {
       return value ? value[1] !== 'false' : fallback;
     };
     const completionOnly = flag('completionOnly', false), ranked = !completionOnly;
-    const sharing = flag('sharing', true), daily = flag('daily', true);
+    const daily = flag('daily', true);
     const unit = props.match(/\bunit="([^"]*)"/)?.[1] ?? 'Moves';
     const title = props.match(/\btitle="([^"]*)"/)?.[1];
     const closeLabel = props.match(/\bcloseLabel="([^"]*)"/)?.[1];
@@ -33,7 +33,6 @@ export async function expandGameControls(html, component) {
       .replace(/\{ranked && daily && (<(?:p|div)[\s\S]*?<\/(?:p|div)>)\}/g, ranked && daily ? '$1' : '')
       .replace(/\{ranked && (<p[\s\S]*?<\/p>)\}/g, ranked ? '$1' : '')
       .replace(/\{!completionOnly && (<th[\s\S]*?<\/th>)\}/g, completionOnly ? '' : '$1')
-      .replace(/\{sharing && (<button[\s\S]*?<\/button>)\}/g, sharing ? '$1' : '')
       .replace(/\{daily && (<(?:button|div)[\s\S]*?<\/(?:button|div)>)\}/g, daily ? '$1' : '')
       .replace('hidden={ranked}', ranked ? 'hidden' : '')
       .replace(/\{completionOnly \? '([^']*)' : '([^']*)'\}/g, (_, completed, scored) => completionOnly ? completed : scored)

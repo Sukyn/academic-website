@@ -45,10 +45,8 @@ import { RULE_OPTIONS } from '../../lib/circuit-reduction/engine.js';
               <button class="button ghost" id="compact-identities" type="button">Tidy</button>
             </GameRoundControls>
           </div>
-          <div id="daily-replay-actions" class="daily-replay-actions" hidden></div>
           <div class="replay-actions daily-replay-actions" id="replay-actions" hidden>
             <button class="button ghost" id="replay" type="button" hidden>See the replay</button>
-            <button class="button ghost" id="share-score" type="button" hidden>Share your score</button>
           </div>
           <GameReviewControls />
           <p class="message" id="status" role="status"></p>
@@ -67,7 +65,7 @@ import { RULE_OPTIONS } from '../../lib/circuit-reduction/engine.js';
         <GameLeaderboard unit="Moves" />
       </div>
     </div>
-    <GameDialogs gameTitle="Circuit simplification">
+    <GameDialogs>
       <Fragment slot="rules">
         <p>Reduce every wire to empty slots: this is the <strong>identity circuit</strong>. Read the circuit from left to right. Use as few moves as possible.</p>
         <p>Select the gates, then choose a rule. Empty slots are included automatically; select them explicitly to introduce gates on empty wires. Drag or Shift-click for a rectangle; Enter applies the sole matching rule.</p>

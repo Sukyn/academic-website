@@ -64,7 +64,6 @@ import SignalGateMemo from '../../components/games/SignalGateMemo.astro';
               <GameAutofocus />
               <div class="replay-actions" id="replay-actions">
                 <button class="button ghost" id="replay" type="button" hidden>See the replay</button>
-                <button class="button ghost" id="share-replay" type="button" hidden>Share your replay</button>
               </div>
             </div>
             <div id="sequence" role="group" aria-label="Gate placements in chronological order"></div>
@@ -101,7 +100,7 @@ import SignalGateMemo from '../../components/games/SignalGateMemo.astro';
         <GameLeaderboard completionOnly />
       </div>
     </div>
-    <GameDialogs gameTitle="Quantum signals" completionOnly>
+    <GameDialogs completionOnly>
       <Fragment slot="rules">
         <p>Collect every path at the all-ones label: 1, 11, 111 or 1111. Choose a hole, then a gate. Leave holes empty to use identity when it is offered.</p>
         <p>The white wires show the circuit. Below, each lane represents a bit string. Lit paths show amplitudes splitting, moving and interfering. Black dots mean + phase; white dots mean − phase. Larger dots mean a greater chance of that result.</p>

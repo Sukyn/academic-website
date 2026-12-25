@@ -36,7 +36,7 @@ test('graph replay keeps completed-round actions stable and cancels stale animat
   ])).join('\n');
   const elements = new Map([...markup.matchAll(/\bid="([^"]+)"/g)].map(match => [match[1], new Element()]));
   const get = id => { assert.ok(elements.has(id), `Game markup contains #${id}`); return elements.get(id); };
-  const timers = new Map(), jobs = [], submitted = [], shared = [];
+  const timers = new Map(), jobs = [], submitted = [];
   let scoreOptions;
   const dependencies = {
     renderGraph: (node, graph) => { node.graph = structuredClone(graph); }, renderCircuit() {},
@@ -57,7 +57,6 @@ test('graph replay keeps completed-round actions stable and cancels stale animat
       };
     },
     createDailySession: () => ({ loading: false, cancel() {}, refresh() {} }),
-    createReplayShare: () => ({ close() {}, open(_source, replay) { shared.push(replay); } }),
     createMoveTimeline: node => sequence => { node.length = sequence.length; },
     createCustomPuzzleJson: () => ({ update() {}, close() {} }),
     createTutorial: () => ({ active: false, executing: false, enter() {}, leave() {}, render() {} }),
@@ -76,7 +75,7 @@ test('graph replay keeps completed-round actions stable and cancels stale animat
   const script = new URL('src/scripts/graph-states.js', root);
   let source = await readFile(script, 'utf8');
   const mocked = new Set(['scoreboard.js', 'daily-session.js', 'daily-links.js',
-    'replay-share.js', 'move-timeline.js', 'custom-puzzle-json.js', 'tutorial.js', 'daily-ui.js']);
+    'move-timeline.js', 'custom-puzzle-json.js', 'tutorial.js', 'daily-ui.js']);
   source = source.replace(/import \{([^}]+)\} from '([^']+)';/g, (statement, names, path) => {
     // The graph tutorial is data; only the shared tutorial controller is mocked.
     if ((path.includes('/games/') && mocked.has(path.split('/').at(-1))) || /graph-states\/(?:rendering|animation)\.js$/.test(path)) {
@@ -85,7 +84,7 @@ test('graph replay keeps completed-round actions stable and cancels stale animat
     return statement.replace(path, new URL(path, script).href);
   });
   await import(`data:text/javascript;base64,${Buffer.from(source).toString('base64')}`);
-  const ui = () => ['show-results', 'share-replay', 'share-result', 'next-level', 'result-next', 'score-form', 'result-actions']
+  const ui = () => ['show-results', 'next-level', 'result-next', 'score-form', 'result-actions']
     .map(id => [id, get(id).hidden, get(id).disabled]);
   const playTimer = () => {
     assert.equal(timers.size, 1);
@@ -119,27 +118,19 @@ test('graph replay keeps completed-round actions stable and cancels stale animat
   assert.equal(submitted.length, 1); assert.equal(get('win-dialog').open, false);
 
   await get('replay').click(); playTimer();
-  await get('share-replay').click();
-  assert.equal(jobs[2].cancelled, true, 'Share cancels replay motion before restoring the completed graph');
-  assert.equal(shared.length, 1); assert.deepEqual(shared[0].sequence, [{ vertex: 1 }]);
-  assert.equal(get('review-controls').hidden, true);
-  assert.deepEqual(get('graph-board').graph.edges, pathGraph(3).edges);
-  await complete(jobs[2]);
-  assert.equal(get('review-controls').hidden, true, 'A stale transition cannot restart review');
-
-  await get('replay').click(); playTimer();
   await get('show-results').click();
-  assert.equal(jobs[3].cancelled, true);
+  assert.equal(jobs[2].cancelled, true);
   assert.equal(get('win-dialog').open, true, 'Explicit Results remains usable during replay');
   assert.equal(get('review-controls').hidden, true);
-  await complete(jobs[3]);
+  await complete(jobs[2]);
+  assert.equal(get('review-controls').hidden, true, 'A stale transition cannot restart review');
   assert.deepEqual(get('graph-board').graph.edges, pathGraph(3).edges);
 
   get('win-dialog').close();
   await get('replay').click(); playTimer();
   await get('restart').click();
-  assert.equal(jobs[4].cancelled, true);
-  await complete(jobs[4]);
+  assert.equal(jobs[3].cancelled, true);
+  await complete(jobs[3]);
   assert.deepEqual(get('graph-board').graph.edges, LEVELS[0].edges);
   assert.equal(get('sequence').length, 0); assert.equal(get('show-results').hidden, true);
   assert.equal(get('win-dialog').open, false); assert.equal(timers.size, 0);

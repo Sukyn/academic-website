@@ -1,8 +1,7 @@
 import { createScoreboard } from '../lib/games/scoreboard.js';
-import { formatPuzzleDate as dateLabel, updateDailyHeading, bindDailyControls } from '../lib/games/daily-ui.js';
+import { updateDailyHeading, bindDailyControls } from '../lib/games/daily-ui.js';
 import { createDailySession } from '../lib/games/daily-session.js';
 import { startDailyFromLink } from '../lib/games/daily-links.js';
-import { createReplayShare } from '../lib/games/replay-share.js';
 import { createMoveTimeline } from '../lib/games/move-timeline.js';
 import { createCustomPuzzleJson } from '../lib/games/custom-puzzle-json.js';
 import { bindGameDialogs, ignoresGameShortcut, updateModeMenu, updateResultMenu } from '../lib/games/controls.js';
@@ -18,7 +17,6 @@ const VIEW_STEPS = { ArrowLeft: [-30, 0], ArrowRight: [30, 0], ArrowUp: [0, -30]
 const get = id => document.getElementById(id);
 const onClick = (id, action) => get(id).addEventListener('click', action);
 const dialog = get('win-dialog');
-const shareDialog = get('share-dialog');
 const replayActions = get('replay-actions'), dailyReplayActions = get('daily-replay-actions');
 const replayAdvanced = document.querySelector('#advanced-features .advanced-panel');
 let level = LEVELS[0], campaignLevel = level, freeEpsilon = Number(get('epsilon').value);
@@ -41,9 +39,6 @@ const canScore = () => Boolean(!tutorialMode && level && (!level.date ||
   (level.acceptingScores && daily.serverTime() >= level.opensAt && daily.serverTime() < level.closesAt)));
 const scoreSelector = () => level.date ? { date: level.date } : { level: level.id };
 const sphere = new BlochSphere(get('sphere'), { onPick: setTarget });
-const sharing = createReplayShare({ get,
-  createWorker: () => new Worker(new URL('./quantum-golf-gif-worker.js', import.meta.url), { type: 'module' }),
-});
 const scores = createScoreboard({
   get, selector: () => !tutorialMode && level ? scoreSelector() : null,
   benchmark: () => tutorialMode ? {} : { optimalMoves: level?.optimalMoves, unit: 'stroke' },
@@ -119,10 +114,6 @@ function update(visibleState) {
   if (replayActions.parentElement !== replayDestination) replayDestination.appendChild(replayActions);
   dailyReplayActions.hidden = !isDaily;
   updateResultMenu(get, isDaily);
-  for (const id of ['share-score', 'share-result']) {
-    get(id).hidden = tutorialMode || !level || !won || !sequence;
-    get(id).disabled = locked || Boolean(scores.submitting);
-  }
   get('status').textContent = picking ? 'Click the sphere' : won ? 'In the hole!' : '';
   get('pick-target').setAttribute('aria-pressed', String(picking));
   if (isCampaign) get('level').value = String(level.id);
@@ -180,7 +171,7 @@ function openWin() {
 }
 
 function resetScores() {
-  sharing.close(); scores.reset(); dialog.close();
+  scores.reset(); dialog.close();
   scores.load();
 }
 
@@ -253,20 +244,6 @@ function selectLevel(value) {
 async function submitScore(event) {
   await scores.submit(event);
   if (scores.player && dialog.open) get(campaign() ? 'result-next' : 'try-again').focus();
-}
-
-function shareScore(source) {
-  if (tutorialMode || busy || daily.loading || !won || !level || !sequence || shareDialog.open) return;
-  const styles = typeof getComputedStyle === 'function' ? getComputedStyle(get('sphere')) : null;
-  const round = {
-    label: level.date ? `Daily puzzle : ${dateLabel(level.date)}` : `Level : ${level.id}`,
-    sequence, target: [...target], epsilon: epsilon(), optimalMoves: level.optimalMoves,
-    background: styles?.getPropertyValue('--color-bg').trim() || '#18231e',
-    textColor: styles?.getPropertyValue('--color-text').trim() || '#dde3d7',
-    headingColor: styles?.getPropertyValue('--color-heading').trim() || '#fff3cf',
-  };
-  const filename = `quantum-golf-${level.date ?? `level-${level.id}`}.gif`;
-  sharing.open(source, round, filename);
 }
 
 function animateGate(from, gate, done) {
@@ -397,7 +374,6 @@ onClick('gate-h', () => apply('H'));
 onClick('gate-t', () => apply('T'));
 onClick('undo', undo);
 for (const id of ['replay', 'replay-result']) onClick(id, replaySolution);
-for (const id of ['share-score', 'share-result']) onClick(id, () => shareScore(get(id)));
 onClick('resume-round', () => { clearReview(); update(); if (following) sphere.focus(state); });
 onClick('toggle-precision', () => {
   if (busy || daily.loading || level) return;
@@ -464,7 +440,6 @@ window.addEventListener('pagehide', () => {
   tutorial.leave(); cancelGate();
   daily.cancel(); scores.dispose(); clearReview(); customJson.close();
   if (worker) { worker.terminate(); worker = null; get('best-count').textContent = 'Optimum unavailable'; }
-  sharing.close();
 });
 window.addEventListener('pageshow', event => {
   if (!event.persisted) return;

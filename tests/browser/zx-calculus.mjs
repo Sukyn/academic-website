@@ -263,7 +263,7 @@ try {
       if (index === 1) phaseFusionAnimation = measured;
       if (index === 0) {
         await page.locator('#player-name').fill('ZX tester'); await activate(page.locator('#submit-score'));
-        await page.getByText('Score saved.', { exact: true }).waitFor();
+        await page.locator('#result-leaderboard-body .current-player').waitFor();
         assert.match(await page.locator('#result-leaderboard-total').textContent(), /1 player has/);
         await activate(page.locator('#close-win')); await activate(page.locator('#restart'));
         const expanded = [
@@ -274,29 +274,17 @@ try {
           new URL(request.url()).pathname === '/api/leaderboard');
         await solve(page, activate, level.diagram, expanded);
         assert.deepEqual((await submission).postDataJSON().sequence, expanded, 'Ranked replays retain the inverse moves');
-        await page.getByText('Score saved.', { exact: true }).waitFor();
+        await page.locator('#result-leaderboard-body .current-player').waitFor();
       }
       await activate(page.locator('#close-win'));
     }
-    // The same replay snapshots are used by the UI and the on-demand worker.
     await page.locator('#advanced-features').evaluate(node => { node.open = true; });
     await activate(page.locator('#replay'));
     await page.locator('#zx-board canvas').waitFor();
     assert.equal(await page.locator('#tidy').isDisabled(), true, 'Replay locks layout controls');
-    assert.equal(await page.locator('#share-replay').isVisible(), true, 'Replay keeps completed-round actions in place');
     await page.waitForFunction(length => document.getElementById('review-note').textContent === `Rewrite ${length} / ${length}`,
       LEVELS.at(-1).solution.length);
     await activate(page.locator('#resume-round'));
-    await activate(page.locator('#share-replay'));
-    await page.locator('#share-preview:not([hidden])').waitFor();
-    const image = await page.locator('#share-preview').evaluate(node => ({ width: node.naturalWidth, height: node.naturalHeight }));
-    assert.deepEqual(image, { width: 960, height: 480 });
-    const download = page.waitForEvent('download'); await activate(page.locator('#download-gif'));
-    const replay = await download; assert.match(replay.suggestedFilename(), /^zx-calculus-8\.gif$/);
-    const gifPath = resolve(output, `${label}-replay.gif`); await replay.saveAs(gifPath);
-    const gif = await readFile(gifPath); assert.equal(gif.toString('ascii', 0, 6), 'GIF89a');
-    assert.ok(gif.length < 1_000_000, 'Replay stays compact');
-    await activate(page.locator('#close-share'));
     await activate(page.locator('#mode-random'));
     await importDiagram(page, activate, applyMove(targetDiagram(), { rule: 'insert-hh', edge: [0, 2] }));
     await canvasControls(page, mobile, `${label}-hadamard`, true);
@@ -372,14 +360,14 @@ try {
     await audit(page);
     await page.screenshot({ path: resolve(output, `${label}-daily.png`), fullPage: true });
     const animation = await solve(page, activate, daily.diagram, daily.solution, true);
-    await page.getByText('Score saved.', { exact: true }).waitFor();
+    await page.locator('#result-leaderboard-body .current-player').waitFor();
     assert.equal(await page.locator('#daily-result-actions #replay-result').isVisible(), true);
     assert.equal(await page.locator('#daily-games a').count(), 5);
     await activate(page.locator('#check-daily-puzzles'));
     await page.goto(`${base}/games/daily/`); await audit(page);
     assert.equal(await page.locator('#daily-games a').count(), 5);
     reports.push({ viewport: label, levels: LEVELS.length, tutorial: true, daily: true, editor: true, inverseRules: true,
-      rankedInverseReplay: true, json: true, replay: true, animation, phaseFusionAnimation, gifBytes: gif.length, accessibility: true });
+      rankedInverseReplay: true, json: true, replay: true, animation, phaseFusionAnimation, accessibility: true });
     await context.close();
   }
   const reduced = await browser.newContext({ reducedMotion: 'reduce' });

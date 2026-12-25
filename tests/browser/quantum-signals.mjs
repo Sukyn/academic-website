@@ -890,7 +890,7 @@ async function registerCompletion(page, name, { retry = false } = {}) {
     assert.equal(retry, false, 'The initial registration retry is exercised manually');
     assert.equal(await page.locator('#nickname-value').inputValue(), name, 'Automatic registration uses the remembered nickname');
   }
-  await page.getByText('Completion saved.', { exact: true }).waitFor();
+  await page.locator('#result-leaderboard-body .current-player').waitFor();
   await completionBoard(page);
   assert.equal(await page.locator('#score-form').isVisible(), false, 'A saved completion replaces the optional form');
   for (const selector of ['#leaderboard-body', '#result-leaderboard-body']) {
@@ -927,46 +927,10 @@ async function completionActions(page) {
   await activate(page, page.locator('#show-results'));
   await page.locator('#win-dialog[open]').waitFor();
   await completionBoard(page);
-  await openDetails(page, '#result-advanced-features');
-  await activate(page, page.locator('#share-result'));
-  await page.locator('#share-dialog[open]').waitFor();
-  assert.equal(await page.locator('#share-title').innerText(), 'Share your replay');
-  await activate(page, page.locator('#close-share'));
   await activate(page, page.locator('#try-again'));
   assert.equal(await page.locator('[data-hole][data-filled="true"]').count(), 0, 'Try again resets the completed circuit');
   assert.equal(await page.locator('#show-results').isVisible(), false);
   await completionBoard(page);
-}
-
-async function downloadReplay(page) {
-  await openDetails(page, '#advanced-features');
-  const workers = [], track = worker => workers.push(worker);
-  page.on('worker', track);
-  try {
-    await activate(page, page.locator('#share-replay'));
-    await page.locator('#share-dialog[open]').waitFor();
-    assert.equal(await page.locator('#share-title').innerText(), 'Share your replay');
-    await completionBoard(page);
-    await page.locator('#share-preview').waitFor({ state: 'visible' });
-    await page.locator('#share-preview').evaluate(image => image.decode());
-    const preview = await page.locator('#share-preview').getAttribute('src');
-    assert.equal(workers.length, 1, 'Sharing renders one still image without encoding the replay');
-    assert.equal(await page.locator('#copy-gif').isEnabled(), true, 'The still image can be copied before downloading');
-    const pending = page.waitForEvent('download');
-    await activate(page, page.getByRole('button', { name: 'Download the replay', exact: true }));
-    const download = await pending, bytes = await readFile(await download.path());
-    assert.match(download.suggestedFilename(), /\.gif$/);
-    assert.match(bytes.toString('ascii', 0, 6), /^GIF8[79]a$/);
-    assert.ok(bytes.length > 1000, 'The replay contains actual animation data');
-    assert.equal(workers.length, 2, 'Download starts one GIF worker after the still renderer');
-    assert.equal(await page.locator('#share-preview').getAttribute('src'), preview, 'Downloading keeps the still preview');
-    const cached = page.waitForEvent('download');
-    await activate(page, page.locator('#download-gif'));
-    assert.deepEqual(await readFile(await (await cached).path()), bytes);
-    assert.equal(workers.length, 2, 'Repeated downloads reuse the completed encoding');
-    await activate(page, page.locator('#close-share'));
-    await activate(page, page.locator('#advanced-features > summary'));
-  } finally { page.off('worker', track); }
 }
 
 async function currentPuzzle(page) {
@@ -1013,6 +977,7 @@ async function customAndRandom(page) {
 }
 
 async function visualEditor(page) {
+  await activate(page, page.locator('#mode-campaign'));
   for (const selector of ['#circuit-editor-controls', '#edit-circuit', '#new-circuit', '#custom-details', '#puzzle-editor-form']) {
     assert.equal(await page.locator(selector).isVisible(), false, 'Levels contain no custom editor actions');
   }
@@ -1273,8 +1238,7 @@ async function reverseCnot(page) {
   await pinnedBasisLabels(page);
   await noOverflow(page); await accessibility(page);
   await page.screenshot({ path: resolve(output, `${await page.evaluate(() => innerWidth)}-xc-required.png`), fullPage: true });
-  await downloadReplay(page);
-  console.log('Reverse CNOT: both choices are visible; CX leaves 01, XC reaches 11 through keyboard/touch and replay export.');
+  console.log('Reverse CNOT: both choices are visible; CX leaves 01, XC reaches 11 through keyboard and touch.');
 }
 
 async function controlledGeometry(page, screenshot) {
@@ -1545,23 +1509,6 @@ async function focusedCancellations() {
     assert.equal(await page.locator('.signal-flow-cancellation').count(), 1);
     assert.equal(await page.locator('.signal-flow-cancellation').getAttribute('data-basis'), '0');
     await page.locator('#flow-panel').screenshot({ path: resolve(output, `${profile}-hh-cancellation.png`) });
-    await openDetails(page, '#advanced-features');
-    await activate(page, page.locator('#share-replay'));
-    await page.locator('#share-preview').waitFor({ state: 'visible' });
-    const column = LEVELS[3].columns.findIndex(entries => entries.some(entry => entry.id === 'a'));
-    const pixel = await page.locator('#share-preview').evaluate(async (image, { column, columns, wires, row }) => {
-      await image.decode();
-      const canvas = document.createElement('canvas'); canvas.width = image.naturalWidth; canvas.height = image.naturalHeight;
-      const context = canvas.getContext('2d'); context.drawImage(image, 0, 0);
-      const step = 740 / columns, left = (canvas.width - step * columns) / 2;
-      const flowHeight = (2 ** wires - 1) * 38, top = (canvas.height + 48 - flowHeight) / 2;
-      return [...context.getImageData(left + (column + 1) * step, top + row * 38, 1, 1).data];
-    }, { column, columns: LEVELS[3].columns.length, wires: LEVELS[3].wires, row: 0 });
-    assert.deepEqual(pixel, [255, 255, 255, 255], 'The actual static PNG contains the cancellation wall at the canceled output');
-    const pending = page.waitForEvent('download');
-    await activate(page, page.locator('#download-gif'));
-    assert.equal((await readFile(await (await pending).path())).subarray(0, 6).toString('ascii'), 'GIF89a');
-    await activate(page, page.locator('#close-share'));
     await page.locator('#level').selectOption('1');
     await finish(page, LEVELS[0]); await closeWin(page);
     assert.equal(await page.locator('.signal-flow-cancellation').count(), 0, 'A bit flip creates no false cancellation wall');
@@ -1569,7 +1516,7 @@ async function focusedCancellations() {
     await page.context().close();
   }
   assert.deepEqual(errors, []);
-  console.log('Desktop/mobile: three-circuit tutorial, restart/Levels, visible cancellation focus, HH walls, mixed-phase controls and PNG/GIF exports verified.');
+  console.log('Desktop/mobile: three-circuit tutorial, restart/Levels, visible cancellation focus, HH walls and mixed-phase controls verified.');
 }
 
 async function focusedBaits() {
@@ -1612,7 +1559,6 @@ async function focusedBaits() {
       await basisFlow(page, puzzle);
       assert.equal(await page.locator('#score-form').isVisible(), false, 'Custom bait puzzles have no completion registration');
       await closeWin(page);
-      await downloadReplay(page);
 
       await activate(page, page.locator('#restart'));
       await place(page, bait.id, 'X');
@@ -1649,13 +1595,10 @@ async function focusedBaits() {
         columns: [[{ gate: 'X', wires: [0] }], [{ wires: [0], choices: ['I', 'X'] }]] });
       assert.equal(simulate(custom).solved, true, 'A custom circuit may already match with no placements');
       assert.equal(await page.locator('#sequence button').count(), 0);
-      assert.equal(await page.locator('#share-replay').isVisible(), false, 'A zero-action circuit has no replay to share');
       await activate(page, page.locator('#show-results'));
       await page.locator('#win-dialog[open]').waitFor();
       await openDetails(page, '#result-advanced-features');
-      assert.equal(await page.locator('#share-result').isVisible(), false, 'Zero-action results also hide replay sharing');
       assert.equal(await page.locator('#replay-result').isDisabled(), true);
-      assert.equal(await page.locator('#share-dialog').evaluate(dialog => dialog.open), false);
       assert.equal(await page.locator('#score-form').isVisible(), false, 'Custom results never request completion registration');
       assert.equal(submissions.length, savedCompletions, 'An already matched custom circuit never submits a completion');
       assert.equal(await page.locator('#status').innerText(), '', 'Opening zero-action results causes no replay error');
@@ -1666,7 +1609,7 @@ async function focusedBaits() {
     } finally {
       await page.context().close();
     }
-    console.log(`${profile}: authored campaign holes, custom/random identity baits, PNG/GIF exports, erase/undo, zero-action custom results and three-circuit tutorial passed.`);
+    console.log(`${profile}: authored campaign holes, custom/random identity baits, erase/undo, zero-action custom results and three-circuit tutorial passed.`);
   }
   assert.deepEqual(errors, [], 'Optional identity gameplay has no uncaught browser errors');
 }
@@ -1687,10 +1630,9 @@ async function focusedFlow() {
     await denseMirror(mobile);
   }
   await jointStateExamples(mobile);
-  await downloadReplay(mobile);
   await completionBoard(mobile);
   assert.deepEqual(errors, [], 'No uncaught browser errors');
-  console.log('Phase dots and fixed target: desktop and 320/390/768 px touch layouts, synchronized scrolling, fixed labels, sixteen lanes, accessibility and lazy replay download verified.');
+  console.log('Phase dots and fixed target: desktop and 320/390/768 px touch layouts, synchronized scrolling, fixed labels, sixteen lanes and accessibility verified.');
 }
 
 async function focusedNavigation() {
@@ -1821,9 +1763,8 @@ try {
     await closeWin(desktop);
     if (level === LEVELS[0]) await desktop.screenshot({ path: resolve(output, 'desktop-completion-list.png'), fullPage: true });
     if (level === LEVELS[6]) await desktop.screenshot({ path: resolve(output, 'desktop-bell.png'), fullPage: true });
-    if (level === LEVELS[0]) await downloadReplay(desktop);
   }
-  console.log(`Desktop: all ${LEVELS.length} levels solved; optional completion registration, checked lists, request retry and lazy replay export verified.`);
+  console.log(`Desktop: all ${LEVELS.length} levels solved; optional completion registration, checked lists and request retry verified.`);
   await desktop.screenshot({ path: resolve(output, 'desktop-entanglement.png'), fullPage: true });
   await completionActions(desktop);
   await customAndRandom(desktop);
@@ -1858,7 +1799,6 @@ try {
     if (level === LEVELS[6]) await mobile.screenshot({ path: resolve(output, 'mobile-bell.png'), fullPage: true });
   }
   await mobile.screenshot({ path: resolve(output, 'mobile-entanglement.png'), fullPage: true });
-  await downloadReplay(mobile);
   await customAndRandom(mobile);
   await visualEditor(mobile);
   await daily(mobile, 'Signals mobile');
@@ -1876,13 +1816,13 @@ try {
   await reverseCnot(mobile);
   await controlledGeometry(mobile, 'mobile-gate-geometry-320.png');
   await jointStateExamples(mobile);
-  console.log('Mobile: phase/entanglement levels, random/custom/daily, GIF export and 320/390/768 px layouts verified with real touch input.');
+  console.log('Mobile: phase/entanglement levels, random/custom/daily and 320/390/768 px layouts verified with real touch input.');
   const privatePage = await pageFor({ viewport: { width: 1000, height: 800 } }, { blockedStorage: true });
   await finish(privatePage, LEVELS[0]);
   await registerCompletion(privatePage, 'Private session');
   await closeWin(privatePage);
   await completionActions(privatePage);
-  console.log('Blocked browser storage: gameplay, completion registration, next level and replay sharing remain available.');
+  console.log('Blocked browser storage: gameplay, completion registration, next level and replay remain available.');
   await completionBoard(privatePage);
   await archivedCompletion();
   assert.deepEqual(errors, [], 'No uncaught browser errors');

@@ -2,26 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { applyMove, targetDiagram } from '../../src/lib/zx-calculus/engine.js';
 import { animateDiagramMove, createRewriteScene, drawRewriteFrame, rewriteDuration, MOVE_DURATION, REPLAY_MOVE_DURATION } from '../../src/lib/zx-calculus/animation.js';
-import { diagramLayout, drawDiagram, PHASE_RADIUS, ZX_COLORS } from '../../src/lib/zx-calculus/rendering.js';
+import { diagramLayout, PHASE_RADIUS, ZX_COLORS } from '../../src/lib/zx-calculus/rendering.js';
 
 function recorder() {
   const operations = [], saved = [];
-  let transform = [1, 1, 0, 0];
-  const transformed = (kind, args) => {
-    const [sx, sy, x, y] = transform;
-    if (kind === 'circle') return [args[0] * sx + x, args[1] * sy + y, args[2] * sx, ...args.slice(3)];
-    if (kind === 'square') return [args[0] * sx + x, args[1] * sy + y, args[2] * sx, args[3] * sy];
-    return args.map((value, index) => value * (index % 2 ? sy : sx) + (index % 2 ? y : x));
-  };
-  const ctx = { operations, globalAlpha: 1, save() { saved.push([this.globalAlpha, [...transform]]); }, restore() { [this.globalAlpha, transform] = saved.pop(); },
-    translate(x, y) { transform[2] += x * transform[0]; transform[3] += y * transform[1]; }, scale(x, y) { transform[0] *= x; transform[1] *= y; }, clearRect() {}, beginPath() {},
-    moveTo(...args) { operations.push({ kind: 'move', args, drawn: transformed('move', args), alpha: this.globalAlpha }); },
-    quadraticCurveTo(...args) { operations.push({ kind: 'curve', args, drawn: transformed('curve', args), alpha: this.globalAlpha }); },
-    arc(...args) { operations.push({ kind: 'circle', args, drawn: transformed('circle', args), alpha: this.globalAlpha, fill: this.fillStyle }); },
-    fillRect(...args) { operations.push({ kind: 'square', args, drawn: transformed('square', args), alpha: this.globalAlpha }); }, closePath() {}, stroke() {}, fill() {} };
+  const ctx = { operations, globalAlpha: 1, save() { saved.push(this.globalAlpha); }, restore() { this.globalAlpha = saved.pop(); },
+    scale() {}, clearRect() {}, beginPath() {},
+    moveTo(...args) { operations.push({ kind: 'move', args, alpha: this.globalAlpha }); },
+    quadraticCurveTo(...args) { operations.push({ kind: 'curve', args, alpha: this.globalAlpha }); },
+    arc(...args) { operations.push({ kind: 'circle', args, alpha: this.globalAlpha, fill: this.fillStyle }); },
+    fillRect(...args) { operations.push({ kind: 'square', args, alpha: this.globalAlpha }); }, closePath() {}, stroke() {}, fill() {} };
   return ctx;
 }
-const rect = { x: 0, y: 0, width: 800, height: 400 };
 const visible = ctx => ctx.operations.filter(operation => operation.alpha > 0);
 const circles = ctx => visible(ctx).filter(operation => operation.kind === 'circle' && operation.args[2] === 15).map(operation => operation.args.slice(0, 2));
 const sectors = ctx => visible(ctx).filter(operation => operation.kind === 'circle' && Math.abs(operation.args[2] - PHASE_RADIUS) < 1e-8);
@@ -49,7 +41,7 @@ test('every rewrite and inverse has exact source and destination node positions'
     const saved = structuredClone(before), after = applyMove(before, move), scene = createRewriteScene(before, move, after);
     assert.deepEqual(before, saved);
     for (const [progress, diagram, layout] of [[0, before, scene.beforeLayout], [1, after, scene.afterLayout]]) {
-      const ctx = recorder(); drawRewriteFrame(ctx, scene, progress, rect);
+      const ctx = recorder(); drawRewriteFrame(ctx, scene, progress);
       const expected = diagram.nodes.filter(node => node.kind === 'z' || node.kind === 'x').map(node => {
         const position = layout.positions.get(node.id);
         return [position.x + (scene.width - layout.width) / 2, position.y + (scene.height - layout.height) / 2];
@@ -62,26 +54,12 @@ test('every rewrite and inverse has exact source and destination node positions'
   }
 });
 
-test('fixed replay rectangles match static endpoint drawings with the saved layouts', () => {
-  const normalized = ctx => visible(ctx).map(operation => JSON.stringify([operation.kind, ...operation.drawn.map(value => typeof value === 'number' ? Number(value.toFixed(7)) : value)])).sort();
-  for (const [before, move] of examples()) {
-    const after = applyMove(before, move), scene = createRewriteScene(before, move, after);
-    assert.equal(scene.beforeLayout.width, scene.afterLayout.width);
-    assert.equal(scene.beforeLayout.height, scene.afterLayout.height);
-    for (const [progress, diagram, layout] of [[0, before, scene.beforeLayout], [1, after, scene.afterLayout]]) {
-      const animated = recorder(), fixed = recorder();
-      drawRewriteFrame(animated, scene, progress, rect); drawDiagram(fixed, diagram, rect, { layout });
-      assert.deepEqual(normalized(animated), normalized(fixed), `${move.rule} at ${progress}`);
-    }
-  }
-});
-
 test('every equation holds its matched source and complete result around the geometric rewrite', () => {
   for (const [before, move] of examples()) {
     const scene = createRewriteScene(before, move);
     const start = recorder(), held = recorder(), settled = recorder(), end = recorder();
-    drawRewriteFrame(start, scene, 0, rect); drawRewriteFrame(held, scene, .125, rect);
-    drawRewriteFrame(settled, scene, .875, rect); drawRewriteFrame(end, scene, 1, rect);
+    drawRewriteFrame(start, scene, 0); drawRewriteFrame(held, scene, .125);
+    drawRewriteFrame(settled, scene, .875); drawRewriteFrame(end, scene, 1);
     assert.deepEqual(visible(held), visible(start), `${move.rule}: source hold`);
     assert.deepEqual(visible(settled), visible(end), `${move.rule}: result hold`);
   }
@@ -107,7 +85,7 @@ test('every rewrite preserves all surviving node and boundary coordinates withou
 test('appearing and disappearing wires follow moving nodes, including the retracting Hopf front', () => {
   const [before, move] = examples()[6], insertion = createRewriteScene(before, move), p = .5;
   const t = (p - .15) / .45, movement = t * t * (3 - 2 * t);
-  const moving = recorder(); drawRewriteFrame(moving, insertion, p, rect);
+  const moving = recorder(); drawRewriteFrame(moving, insertion, p);
   const wire = insertion.wires.find(track => track.mode === 'in'), node = insertion.nodes.find(track => track.after?.id === 4);
   const nodePosition = { x: node.from.x + (node.to.x - node.from.x) * movement, y: node.from.y + (node.to.y - node.from.y) * movement };
   assert.deepEqual(wire.from.b, node.from); assert.deepEqual(wire.to.b, node.to);
@@ -119,7 +97,7 @@ test('appearing and disappearing wires follow moving nodes, including the retrac
   const hopf = { rule: 'hopf', nodes: [4, 15] }, after = applyMove(diagram, hopf);
   const scene = createRewriteScene(diagram, hopf, after, { layout: diagramLayout(diagram), nextLayout: diagramLayout(after) }), removed = scene.wires.find(track => track.mode === 'hopf-out');
   assert.notDeepEqual([removed.from.a, removed.from.b], [removed.to.a, removed.to.b]);
-  const ctx = recorder(); drawRewriteFrame(ctx, scene, .5, rect);
+  const ctx = recorder(); drawRewriteFrame(ctx, scene, .5);
   const a = { x: removed.from.a.x + (removed.to.a.x - removed.from.a.x) * movement, y: removed.from.a.y + (removed.to.a.y - removed.from.a.y) * movement };
   const b = { x: removed.from.b.x + (removed.to.b.x - removed.from.b.x) * movement, y: removed.from.b.y + (removed.to.b.y - removed.from.b.y) * movement };
   const control = { x: removed.from.control.x + (removed.to.control.x - removed.from.control.x) * movement, y: removed.from.control.y + (removed.to.control.y - removed.from.control.y) * movement };
@@ -132,9 +110,9 @@ test('appearing and disappearing wires follow moving nodes, including the retrac
 test('complementary phases fill the spider with colour without an empty intermediate disc', () => {
   const [before, move] = examples()[0], scene = createRewriteScene(before, move);
   const first = recorder(), approaching = recorder(), transferring = recorder(), filling = recorder(), final = recorder();
-  drawRewriteFrame(first, scene, 0, rect); drawRewriteFrame(approaching, scene, .2, rect);
-  drawRewriteFrame(transferring, scene, .4, rect); drawRewriteFrame(filling, scene, .56, rect);
-  drawRewriteFrame(final, scene, 1, rect);
+  drawRewriteFrame(first, scene, 0); drawRewriteFrame(approaching, scene, .2);
+  drawRewriteFrame(transferring, scene, .4); drawRewriteFrame(filling, scene, .56);
+  drawRewriteFrame(final, scene, 1);
   assert.notDeepEqual(circles(first), circles(approaching), 'The bodies approach before either phase changes');
   assert.deepEqual(darkSectors(first).map(sectorPhase), [1, 3]);
   assert.deepEqual(darkSectors(approaching).map(sectorPhase).sort(), [1, 3]);
@@ -156,7 +134,7 @@ test('all 32 coloured fusions keep cyclic sums and fill completed turns directly
     else assert.equal(rewriteDuration(scene), MOVE_DURATION, label + ': ordinary fusion keeps its duration');
     let previousDark = first;
     for (const progress of [.2, .4, .56, .75]) {
-      const ctx = recorder(); drawRewriteFrame(ctx, scene, progress, rect);
+      const ctx = recorder(); drawRewriteFrame(ctx, scene, progress);
       if (total >= 4) {
         const target = scene.phaseFusion.target.from;
         const retained = darkSectors(ctx).find(sector => sector.args[0] === target.x && sector.args[1] === target.y);
@@ -173,7 +151,7 @@ test('all 32 coloured fusions keep cyclic sums and fill completed turns directly
     if (total >= 4) {
       assert.ok(Math.abs(previousDark - remainder) < 1e-8, label + ': colour finishes filling before the animation settles');
     }
-    const final = recorder(); drawRewriteFrame(final, scene, 1, rect);
+    const final = recorder(); drawRewriteFrame(final, scene, 1);
     assert.deepEqual(darkSectors(final).map(sectorPhase), remainder ? [remainder] : [], label + ': exact final phase');
   }
 });
@@ -183,7 +161,7 @@ test('colour change preserves the sector throughout the colour transition', () =
     const before = { nodes: [...targetDiagram().nodes, { id: 4, kind, phase }], edges: [[0, 4], [4, 2], [1, 3]] };
     const scene = createRewriteScene(before, { rule: 'color', nodes: [4] });
     for (const progress of [0, .25, .5, .75, 1]) {
-      const ctx = recorder(); drawRewriteFrame(ctx, scene, progress, rect);
+      const ctx = recorder(); drawRewriteFrame(ctx, scene, progress);
       assert.ok(sectors(ctx).every(sector => sectorPhase(sector) === phase));
       assert.equal(sectors(ctx).length > 0, phase > 0);
     }
@@ -194,15 +172,13 @@ test('splitting sectors stays continuous at the beginning and matches both final
   for (const kind of ['z', 'x']) for (let original = 0; original < 4; original++) for (let split = 0; split < 4; split++) {
     const before = { nodes: [...targetDiagram().nodes, { id: 4, kind, phase: original }], edges: [[0, 4], [4, 2], [1, 3]] };
     const move = { rule: 'split', nodes: [4], phase: split }, after = applyMove(before, move), scene = createRewriteScene(before, move, after);
-    const start = recorder(), end = recorder(), almostEnd = recorder(), staticEnd = recorder();
-    drawRewriteFrame(start, scene, .001, rect);
-    drawRewriteFrame(almostEnd, scene, .999, rect); drawRewriteFrame(end, scene, 1, rect);
-    drawDiagram(staticEnd, after, rect, { layout: scene.afterLayout });
+    const start = recorder(), end = recorder(), almostEnd = recorder();
+    drawRewriteFrame(start, scene, .001);
+    drawRewriteFrame(almostEnd, scene, .999); drawRewriteFrame(end, scene, 1);
     const retained = sectors(start)[0];
     if (retained) assert.ok(Math.abs(sectorPhase(retained) - original) < .01, 'The original sector does not jump to an almost-full circle.');
     assert.deepEqual(sectors(end).map(sectorPhase), after.nodes.filter(node => node.phase).map(node => node.phase));
-    assert.deepEqual(sectors(almostEnd).map(operation => operation.drawn), sectors(end).map(operation => operation.drawn));
-    assert.deepEqual(sectors(end).map(operation => operation.drawn), sectors(staticEnd).map(operation => operation.drawn));
+    assert.deepEqual(sectors(almostEnd).map(operation => operation.args), sectors(end).map(operation => operation.args));
   }
 });
 
@@ -211,11 +187,11 @@ test('Hopf contracts exactly two parallel wires and HH squares converge and shri
   const after = applyMove(extra, move), scene = createRewriteScene(extra, move, after);
   assert.equal(scene.wires.filter(wire => wire.mode === 'hopf-out').length, 2);
   const start = recorder(), moving = recorder(), final = recorder();
-  for (const [ctx, progress] of [[start, 0], [moving, .5], [final, 1]]) drawRewriteFrame(ctx, scene, progress, rect);
+  for (const [ctx, progress] of [[start, 0], [moving, .5], [final, 1]]) drawRewriteFrame(ctx, scene, progress);
   assert.notDeepEqual(visible(start).filter(operation => operation.kind === 'curve'), visible(moving).filter(operation => operation.kind === 'curve'));
   assert.equal(visible(final).filter(operation => operation.kind === 'curve').length, after.edges.length);
   const [hh, cancellation] = examples()[2], squares = recorder();
-  drawRewriteFrame(squares, createRewriteScene(hh, cancellation), .7, rect);
+  drawRewriteFrame(squares, createRewriteScene(hh, cancellation), .7);
   assert.ok(visible(squares).filter(operation => operation.kind === 'square').every(operation => operation.args[2] < 26 && operation.alpha < 1));
 });
 
@@ -224,7 +200,7 @@ test('frame drawing needs no diagram, DOM, topology or layout work after plannin
   const unavailable = new Proxy({}, { get() { throw new Error('Graph accessed during a frame'); } });
   const cached = { ...scene, before: unavailable, after: unavailable };
   const ctx = recorder();
-  for (let step = 0; step <= 60; step++) drawRewriteFrame(ctx, cached, step / 60, rect);
+  for (let step = 0; step <= 60; step++) drawRewriteFrame(ctx, cached, step / 60);
   assert.ok(ctx.operations.length > 0);
   assert.ok(REPLAY_MOVE_DURATION < MOVE_DURATION);
 });
@@ -319,8 +295,8 @@ test('growing the native canvas keeps surviving symbols and viewport scroll fixe
   const [before, move] = examples()[3], layout = diagramLayout(before), after = applyMove(before, move);
   const nextLayout = diagramLayout(after, { ...layout, width: 600 });
   const scene = createRewriteScene(before, move, after, { layout, nextLayout });
-  const start = recorder(), end = recorder(), native = { x: 0, y: 0, width: scene.width, height: scene.height, scale: 1 };
-  drawRewriteFrame(start, scene, 0, native); drawRewriteFrame(end, scene, 1, native);
+  const start = recorder(), end = recorder();
+  drawRewriteFrame(start, scene, 0); drawRewriteFrame(end, scene, 1);
   assert.deepEqual(circles(start), circles(end));
   for (const scroll of [0, 30]) {
     const dom = animationDom({ width: layout.width, parentWidth: 350 }); dom.container.scrollLeft = scroll;

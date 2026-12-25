@@ -65,7 +65,6 @@ import GameReviewControls from '../../components/games/GameReviewControls.astro'
       <div class="advanced-panel">
         <div class="replay-actions" id="replay-actions">
           <button class="button ghost" id="replay" type="button" hidden>See the replay</button>
-          <button class="button ghost" id="share-score" type="button" hidden>Share your score</button>
         </div>
         <div class="camera-panel" role="group" aria-label="View">
           <span class="camera-label">View</span>
@@ -90,7 +89,7 @@ import GameReviewControls from '../../components/games/GameReviewControls.astro'
     </div>
   </div>
 
-  <GameDialogs gameTitle="Quantum golf" unit="Strokes">
+  <GameDialogs unit="Strokes">
     <Fragment slot="rules">
       <p>Start at |+⟩ = (|0⟩ + |1⟩)/√2. Reach the gold hole with as few H and T presses as possible. Drag the sphere to change your view.</p>
     <p><strong>H</strong> makes a half-turn around the diagonal between the x and z axes. <strong>T</strong> turns the point 45° around the z axis.</p>

@@ -4,14 +4,12 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { website, websiteFile } from '../../tools/lib/paths.mjs';
 import { expandGameControls } from '../games/markup.mjs';
-import { replayWorkers } from '../games/replay-worker-fixture.mjs';
 const { applyGate, traceDistance, START_STATE } = await import(websiteFile('src/lib/quantum-golf/quantum.js'));
 const { default: LEVELS } = await import(websiteFile('src/lib/quantum-golf/levels.json'), { with: { type: 'json' } });
 const { solveShortest } = await import(websiteFile('src/lib/quantum-golf/solver.js'));
 const { dailyPuzzle, dailyBounds, dailyDate, DAILY_START, DAILY_TIME_ZONE } = await import(websiteFile('src/lib/quantum-golf/daily.js'));
 
-test('campaign, random and daily rounds: scoring, replay, sharing, races and midnight rollover', async (context) => {
-  const downloads = [];
+test('campaign, random and daily rounds: scoring, replay, races and midnight rollover', async (context) => {
   class MockElement {
     constructor(tagName = 'DIV') {
       this.tagName = tagName;
@@ -137,10 +135,7 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
       }
       return submitButton;
     }
-    click() {
-      if (this.tagName === 'A') downloads.push({ href: this.href, download: this.download });
-      return this.dispatch('click');
-    }
+    click() { return this.dispatch('click'); }
   }
 
   // Expand the actual shared Astro templates so renamed or removed controls
@@ -153,7 +148,7 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
   }
   html = await expandGameControls(html, component);
   const dialogs = html.match(/<GameDialogs\b[^>]*>([\s\S]*?)<\/GameDialogs>/);
-  assert.ok(dialogs, 'Golf uses the shared result, rules and share overlays');
+  assert.ok(dialogs, 'Golf uses the shared result and rules dialogs');
   const rules = dialogs[1].match(/<Fragment slot="rules">([\s\S]*?)<\/Fragment>/)?.[1] ?? '';
   const actions = dialogs[1].match(/<button slot="result-actions"[\s\S]*?<\/button>/)?.[0] ?? '';
   html = html.replace(dialogs[0], (await component('GameDialogs'))
@@ -171,13 +166,7 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
   assert.ok(resultAdvancedMarkup, 'Result Replay uses a native disclosure');
   assert.doesNotMatch(resultAdvancedMarkup[1], /\sopen(?:[\s=>])/, 'Result advanced controls start collapsed');
   assert.match(resultAdvancedMarkup[2], /\bid="replay-result"/);
-  assert.match(advancedMarkup[2], /\bid="share-score"/);
-  assert.match(resultAdvancedMarkup[2], /\bid="share-result"/);
-  assert.match(html, /id="share-dialog"[^>]*aria-labelledby="share-title"/);
-  assert.doesNotMatch(html, /\bid="native-share-gif"/, 'The unused native share control is removed');
-  const shareSource = await readFile(new URL('src/lib/games/replay-share.js', website), 'utf8');
-  assert.doesNotMatch(shareSource, /navigator\.(?:share|canShare)\b/, 'Sharing does not invoke the native share API');
-  for (const id of ['share-score', 'share-result', 'replay-actions', 'result-replay-actions']) {
+  for (const id of ['replay-actions', 'result-replay-actions']) {
     assert.equal([...html.matchAll(new RegExp(`\\bid="${id}"`, 'g'))].length, 1, `#${id} has a single instance`);
   }
   assert.doesNotMatch(html, /\bid="undo-result"/, 'Undo remains on the game instead of the popup');
@@ -244,23 +233,6 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
   browser.location = { search: '' };
   browser.matchMedia = () => ({ matches: reducedMotion });
   globalThis.window = browser;
-  let clipboardSupported = true, pngClipboardSupported = true, clipboardFailure = null, clipboardDelay = null;
-  const clipboardWrites = [];
-  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
-  const clipboardDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'ClipboardItem');
-  const mockNavigator = { clipboard: { write: async items => {
-    clipboardWrites.push(items);
-    if (clipboardFailure) throw clipboardFailure;
-    if (clipboardDelay) await clipboardDelay;
-  } } };
-  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: mockNavigator });
-  globalThis.ClipboardItem = class {
-    static supports(type) { return type === 'image/gif' ? clipboardSupported : type === 'image/png' && pngClipboardSupported; }
-    constructor(items) { this.items = items; }
-  };
-  browser.navigator = mockNavigator;
-  browser.ClipboardItem = globalThis.ClipboardItem;
-  browser.isSecureContext = true;
   const nicknameStorage = new Map(), storageDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   const localStorage = {
     getItem: key => nicknameStorage.get(key) ?? null,
@@ -272,29 +244,6 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
   context.after(() => {
     if (storageDescriptor) Object.defineProperty(globalThis, 'localStorage', storageDescriptor);
     else delete globalThis.localStorage;
-  });
-  const originalComputedStyle = globalThis.getComputedStyle;
-  globalThis.getComputedStyle = () => ({ getPropertyValue: name => ({
-    '--color-bg': '#18231e', '--color-text': '#ccd7ce', '--color-heading': '#edf4ee',
-  })[name] ?? '' });
-  const objectURLs = new Map(), revokedURLs = [];
-  const originalCreateURL = URL.createObjectURL, originalRevokeURL = URL.revokeObjectURL;
-  URL.createObjectURL = blob => {
-    assert.ok(blob instanceof Blob);
-    const url = `blob:quantum-golf-${objectURLs.size + 1}`;
-    objectURLs.set(url, blob);
-    return url;
-  };
-  URL.revokeObjectURL = url => revokedURLs.push(url);
-  const { ReplayWorker, gifs: gifRequests, images: imageRequests } = replayWorkers();
-  context.after(() => {
-    if (navigatorDescriptor) Object.defineProperty(globalThis, 'navigator', navigatorDescriptor);
-    else delete globalThis.navigator;
-    if (clipboardDescriptor) Object.defineProperty(globalThis, 'ClipboardItem', clipboardDescriptor);
-    else delete globalThis.ClipboardItem;
-    URL.createObjectURL = originalCreateURL;
-    URL.revokeObjectURL = originalRevokeURL;
-    globalThis.getComputedStyle = originalComputedStyle;
   });
   let monotonic = 0;
   const originalPerformance = globalThis.performance;
@@ -317,14 +266,11 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
     globalThis.performance = originalPerformance;
   });
   const workers = [];
-  globalThis.Worker = class extends ReplayWorker {
-    constructor(url, options) {
-      super(url, options); this.messages = [];
-      this.exporting = url.pathname.endsWith('/quantum-golf-gif-worker.js');
-      if (!this.exporting) workers.push(this);
-    }
-    postMessage(message) { if (this.exporting) super.postMessage(message); else this.messages.push(message); }
+  globalThis.Worker = class {
+    constructor() { this.messages = []; workers.push(this); }
+    postMessage(message) { this.messages.push(message); }
     respond(data) { this.onmessage?.({ data }); }
+    terminate() { this.terminated = true; }
   };
   const settle = () => new Promise((resolve) => setImmediate(resolve));
   async function reply(request, data, status = 200) {
@@ -379,7 +325,7 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
   const instrumented = original
     .replace("import { BlochSphere } from '../lib/quantum-golf/sphere.js';", 'const BlochSphere = globalThis.__BlochSphereMock;')
     .replace(/from (['"])(\.\.\/lib\/(?:quantum-golf|games)\/[^'"]+)\1/g, (_, _quote, path) => `from '${new URL(path, scriptURL).href}'`)
-    .replace(/new URL\((['"])(\.\/quantum-golf(?:-gif)?-worker\.js)\1, import\.meta\.url\)/g, (_, _quote, path) => `new URL('${new URL(path, scriptURL).href}')`);
+    .replace(/new URL\((['"])(\.\/quantum-golf-worker\.js)\1, import\.meta\.url\)/g, (_, _quote, path) => `new URL('${new URL(path, scriptURL).href}')`);
   await import(`data:text/javascript;base64,${Buffer.from(`${instrumented}\n//# sourceURL=${fileURLToPath(scriptURL)}`).toString('base64')}`);
 
   const click = (id) => get(id).dispatch('click');
@@ -387,50 +333,6 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
   const winning = () => get('status').textContent === 'In the hole!';
   const dialog = get('win-dialog');
   const rulesDialog = get('rules-dialog');
-  const shareDialog = get('share-dialog');
-  async function beginShare(id = 'share-score') {
-    const before = gifRequests.length, imagesBefore = imageRequests.length;
-    const completion = click(id);
-    await settle();
-    assert.equal(gifRequests.length, before, 'Opening sharing does not encode a GIF');
-    assert.equal(imageRequests.length, imagesBefore + 1, 'Opening sharing renders a static final-state image');
-    assert.equal(get('download-gif').disabled, false);
-    assert.equal(get('share-preview').hidden, true);
-    assert.equal(get('copy-gif').disabled, true);
-    const image = imageRequests.at(-1);
-    image.completion = completion;
-    image.blob = new Blob([`Final image ${imagesBefore}: ${image.round.label}; ${image.round.sequence}`], { type: 'image/png' });
-    return image;
-  }
-  async function startShare(id = 'share-score') {
-    const before = gifRequests.length;
-    const image = await beginShare(id);
-    image.resolve(image.blob);
-    await image.completion;
-    await settle();
-    assert.equal(gifRequests.length, before, 'Preparing the image never starts GIF generation');
-    assert.equal(get('share-preview').hidden, false);
-    assert.equal(objectURLs.get(get('share-preview').src), image.blob);
-    assert.equal(get('copy-gif').textContent, 'Copy image');
-    const pngCopyAvailable = Boolean(mockNavigator.clipboard && globalThis.ClipboardItem &&
-      (typeof ClipboardItem.supports !== 'function' || ClipboardItem.supports('image/png')));
-    assert.equal(get('copy-gif').disabled, !pngCopyAvailable, 'The static image can be copied before downloading a replay');
-    const completion = click('download-gif');
-    await settle();
-    assert.equal(gifRequests.length, before + 1);
-    const request = gifRequests.at(-1);
-    assert.equal(request.round, image.round, 'Both exports use the same immutable round snapshot');
-    assert.equal(request.worker.request.imageOnly, false, 'The animation does not render another static image');
-    request.imageBlob = image.blob;
-    request.completion = completion;
-    return request;
-  }
-  async function completeShare(request, blob = new Blob(['GIF89a'], { type: 'image/gif' })) {
-    request.resolve(blob);
-    await request.completion;
-    await settle();
-    return blob;
-  }
   const player = (rank, name = `Player ${rank}`, moves = 1) => ({ id: rank, name, moves, rank });
   const board = (entries = [], currentPlayer = null) => ({ total: entries.length, entries, currentPlayer });
   const displayedRanks = (id) => get(id).children.slice(1).map((row) => Number(row.children[0].textContent));
@@ -559,10 +461,6 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
   assert.equal(get('result-replay-actions').parentElement, get('result-advanced-features'));
   assert.equal(get('daily-replay-actions').hidden, true);
   assert.equal(get('daily-result-actions').hidden, true);
-  assert.equal(get('share-score').hidden, true);
-  assert.equal(get('share-result').hidden, true);
-  await click('share-score');
-  assert.equal(gifRequests.length, 0, 'An unfinished circuit cannot be shared');
   assert.equal(get('mode-campaign').getAttribute('aria-pressed'), 'true');
   assert.equal(get('mode-random').getAttribute('aria-pressed'), 'false');
   assert.equal(get('mode-daily').getAttribute('aria-pressed'), 'false');
@@ -667,60 +565,6 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
   assert.equal(get('score-form').hidden, false);
   assert.equal(get('win-results').hidden, true);
   assert.equal(get('show-results').hidden, false);
-
-  // Sharing is optional and local: it must not submit or mutate this attempt.
-  assert.equal(get('share-score').hidden, false);
-  assert.equal(get('share-result').hidden, false);
-  const beforeSharingRequests = requests.length;
-  const firstShare = await startShare('share-result');
-  const firstSnapshot = firstShare.round;
-  assert.equal(firstSnapshot.label, 'Level : 1');
-  assert.equal(firstSnapshot.sequence, firstSolution);
-  assert.equal(firstSnapshot.optimalMoves, 1);
-  assert.deepEqual(firstSnapshot.target, LEVELS[0].target);
-  assert.notEqual(firstSnapshot.target, sphere.model.target, 'The exporter receives its own target snapshot');
-  assert.equal(firstSnapshot.epsilon, LEVELS[0].epsilon);
-  assert.equal(firstShare.worker.terminated, false);
-  assert.equal(firstShare.worker.request.imageOnly, false, 'GIF encoding is independent of the ready PNG preview');
-  assert.equal(shareDialog.open, true);
-  assert.equal(dialog.open, true, 'Closing sharing returns to the existing result popup');
-  const beforeRepeatedShare = gifRequests.length;
-  await click('share-score');
-  assert.equal(gifRequests.length, beforeRepeatedShare, 'A repeated action cannot start another encoder in the open share dialog');
-  assert.equal(get('copy-gif').disabled, false, 'The image remains copyable while its replay is being generated');
-  assert.equal(get('download-gif').disabled, true);
-  for (const key of ['h', 't', 'Backspace', 'r', 'n', 'ArrowLeft']) {
-    await doc.dispatch('keydown', { key, target: key === 'ArrowLeft' ? get('sphere') : get('close-share') });
-  }
-  assert.equal(strokes(), 1);
-  assert.equal(frames.size, 0);
-  const sharedBlob = await completeShare(firstShare);
-  assert.equal(get('share-status').textContent, '', 'A completed GIF has no extra helper text');
-  const firstPreviewURL = get('share-preview').src, firstGifURL = downloads.at(-1).href;
-  const firstGifFile = objectURLs.get(firstGifURL);
-  assert.equal(objectURLs.get(firstPreviewURL), firstShare.imageBlob, 'The preview keeps the static final state after GIF generation');
-  assert.notEqual(firstPreviewURL, firstGifURL);
-  assert.equal(firstGifFile.type, 'image/gif');
-  assert.deepEqual(await firstGifFile.arrayBuffer(), await sharedBlob.arrayBuffer());
-  assert.equal(get('share-preview').hidden, false);
-  assert.equal(downloads.at(-1).href, firstGifURL, 'The download starts as soon as encoding finishes');
-  assert.match(downloads.at(-1).download, /level-1.*\.gif$/);
-  assert.equal(get('download-gif').hidden, false);
-  assert.equal(get('copy-gif').disabled, false);
-  assert.equal(get('copy-gif').textContent, 'Copy the GIF', 'GIF-capable browsers keep the animated copy action');
-  assert.equal(clipboardWrites.length, 0, 'GIF generation never writes the clipboard by itself');
-  const firstCopy = click('copy-gif');
-  assert.equal(clipboardWrites.length, 1);
-  await firstCopy;
-  assert.equal(clipboardWrites[0][0].items['image/gif'], firstGifFile, 'Copy uses the GIF itself');
-  assert.equal(get('share-status').textContent, 'GIF copied.');
-  assert.equal(requests.length, beforeSharingRequests, 'Sharing has no leaderboard side effect');
-  assert.equal(sphere.model.sequence, firstSolution);
-  samePoint(sphere.model.state, LEVELS[0].target);
-  click('close-share');
-  assert.equal(shareDialog.open, false);
-  assert.equal(dialog.open, true);
-  assert.ok(revokedURLs.includes(firstPreviewURL) && revokedURLs.includes(firstGifURL), 'Closing sharing releases both export URLs');
 
   // Modal keyboard input must leave the game behind it alone. Escape uses the
   // native dialog cancel event, keeping the completed round available.
@@ -1096,11 +940,6 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
   assert.equal(sphere.model.animation, null, 'A completed gate clears its partial trace');
   assert.equal(winning(), true);
   assert.equal(dialog.open, true, 'Random wins offer replay and another attempt');
-  assert.equal(get('share-score').hidden, true);
-  assert.equal(get('share-result').hidden, true);
-  const beforeRandomShare = gifRequests.length;
-  await click('share-result');
-  assert.equal(gifRequests.length, beforeRandomShare, 'Unranked custom holes do not produce ranked score cards');
   assert.equal(get('score-form').hidden, true, 'Random rounds cannot submit ranked scores');
   assert.equal(get('win-practice').hidden, true, 'Random wins do not claim a closed daily leaderboard');
   click('close-win');
@@ -1322,7 +1161,6 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
   const archived = dailyPuzzle('2026-10-13');
   finishHole(archived);
   assert.equal(dialog.open, true);
-  assert.equal(get('share-result').hidden, false, 'Past daily attempts can be shared without entering their closed leaderboard');
   assert.equal(get('win-title').textContent, 'GG');
   assert.equal(get('win-practice').hidden, false);
   assert.equal(get('score-form').hidden, true);
@@ -1343,94 +1181,6 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
   Date.now = () => Date.parse('2036-01-01T12:00:00Z');
   const dailySolution = finishHole(dailyPuzzle(today));
   assert.equal(get('score-form').hidden, false, 'A wrong browser wall clock cannot close server-authorized scoring');
-  clipboardSupported = false;
-  const dailyShare = await startShare('share-result');
-  assert.equal(dailyShare.round.label, 'Daily puzzle : 14 Oct 2026');
-  assert.equal(dailyShare.round.sequence, dailySolution);
-  assert.equal(dailyShare.round.optimalMoves, dailyPuzzle(today).optimalMoves);
-  dailyShare.progress(0.5);
-  assert.ok(get('share-status').textContent);
-  const dailyBlob = await completeShare(dailyShare);
-  assert.equal(get('share-status').textContent, '', 'An unsupported GIF clipboard also leaves the ready card without helper text');
-  assert.equal(get('copy-gif').disabled, false, 'Browsers without GIF clipboard support can copy the final traced image');
-  assert.equal(get('copy-gif').textContent, 'Copy image');
-  assert.equal(get('download-gif').hidden, false);
-  assert.match(downloads.at(-1).download, /2026-10-14.*\.gif$/);
-  const copiesBeforeUnsupported = clipboardWrites.length;
-  const finalImageCopy = click('copy-gif');
-  assert.equal(clipboardWrites.length, copiesBeforeUnsupported + 1, 'The clipboard write begins within the button gesture');
-  await finalImageCopy;
-  const dailyImage = clipboardWrites.at(-1)[0].items['image/png'];
-  assert.equal(dailyImage, dailyShare.imageBlob, 'Copy image uses the PNG prepared when sharing opened');
-  assert.deepEqual(await dailyImage.arrayBuffer(), await dailyShare.imageBlob.arrayBuffer());
-  assert.equal(clipboardWrites.at(-1)[0].items['image/gif'], undefined);
-  assert.equal(get('share-status').textContent, 'Image copied.');
-  clipboardFailure = new DOMException('Image clipboard permission denied', 'NotAllowedError');
-  await click('copy-gif');
-  assert.doesNotMatch(get('share-status').textContent, /copied/i);
-  assert.match(get('share-status').textContent, /download/i, 'Image clipboard failure leaves the animation downloadable');
-  clipboardFailure = null;
-  const dailyPreviewURL = get('share-preview').src, dailyGifURL = downloads.at(-1).href;
-  assert.notEqual(dailyPreviewURL, dailyGifURL, 'Image-copy previews show the final state while the download remains animated');
-  assert.equal(objectURLs.get(dailyPreviewURL), dailyShare.imageBlob, 'The preview displays exactly the image being copied');
-  const dailyGifFile = objectURLs.get(dailyGifURL);
-  assert.equal(dailyGifFile.type, 'image/gif', 'The downloadable animation remains a GIF when copying uses PNG');
-  assert.deepEqual(await dailyGifFile.arrayBuffer(), await dailyBlob.arrayBuffer());
-  get('download-gif').click();
-  assert.equal(downloads.at(-1).href, dailyGifURL);
-  assert.equal(gifRequests.at(-1), dailyShare, 'Another download reuses the completed GIF');
-  click('close-share');
-  assert.ok(revokedURLs.includes(dailyPreviewURL) && revokedURLs.includes(dailyGifURL), 'Closing releases the separate PNG preview and GIF download');
-
-  // Engines without the optional MIME capability probe use PNG, the standard
-  // image clipboard format, and do not assume that animated GIFs are accepted.
-  const supports = ClipboardItem.supports;
-  delete ClipboardItem.supports;
-  const unprobedShare = await startShare('share-result');
-  await completeShare(unprobedShare);
-  assert.equal(get('copy-gif').textContent, 'Copy image');
-  assert.equal(get('copy-gif').disabled, false);
-  await click('copy-gif');
-  assert.equal(clipboardWrites.at(-1)[0].items['image/png'], unprobedShare.imageBlob);
-  click('close-share');
-  ClipboardItem.supports = supports;
-
-  pngClipboardSupported = false;
-  const noImageClipboardShare = await startShare('share-result');
-  assert.equal(noImageClipboardShare.worker.request.imageOnly, false);
-  await completeShare(noImageClipboardShare);
-  assert.equal(get('copy-gif').disabled, true, 'Unsupported image formats leave the GIF download available');
-  const copiesBeforeNoImage = clipboardWrites.length;
-  await click('copy-gif');
-  assert.equal(clipboardWrites.length, copiesBeforeNoImage);
-  assert.equal(get('download-gif').hidden, false);
-  click('close-share');
-  pngClipboardSupported = true;
-
-  const clipboard = mockNavigator.clipboard;
-  delete mockNavigator.clipboard;
-  const noClipboardShare = await startShare('share-result');
-  assert.equal(noClipboardShare.worker.request.imageOnly, false);
-  await completeShare(noClipboardShare);
-  assert.equal(get('copy-gif').disabled, true, 'Clipboard API absence does not create a broken copy action');
-  await click('copy-gif');
-  assert.equal(clipboardWrites.length, copiesBeforeNoImage);
-  assert.equal(get('download-gif').hidden, false);
-  click('close-share');
-  mockNavigator.clipboard = clipboard;
-
-  delete globalThis.ClipboardItem;
-  const noClipboardItemShare = await startShare('share-result');
-  assert.equal(noClipboardItemShare.worker.request.imageOnly, false);
-  await completeShare(noClipboardItemShare);
-  assert.equal(get('copy-gif').disabled, true, 'Missing ClipboardItem also disables copying without breaking the export');
-  await click('copy-gif');
-  assert.equal(clipboardWrites.length, copiesBeforeNoImage);
-  assert.equal(get('download-gif').hidden, false);
-  click('close-share');
-  globalThis.ClipboardItem = browser.ClipboardItem;
-
-  clipboardSupported = true;
   get('player-name').value = 'Ada';
   const dailySubmission = get('score-form').dispatch('submit');
   const dailyPost = requests.at(-1);
@@ -1581,90 +1331,9 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
   await reviewedSubmission;
   assert.equal(get('win-summary').textContent, '9 moves : optimum+8', 'The summary describes this round, not the saved personal best');
 
-  // Sharing an inspected attempt exports its full circuit and this attempt's
-  // score, while leaving the sphere, review position and saved board intact.
   click('close-win');
   await click('nickname-forget');
   await gateButtons()[2].dispatch('click');
-  const inspectedPoint = [...sphere.model.state];
-  const inspectedBoard = get('result-leaderboard-body').textContent;
-  const reviewedShare = await startShare();
-  assert.equal(reviewedShare.round.label, 'Level : 2');
-  assert.equal(reviewedShare.round.sequence, reviewedWord);
-  assert.equal(reviewedShare.round.optimalMoves, 1);
-  assert.equal(dialog.open, false);
-  for (const key of ['h', 't', 'Backspace', 'r', 'n', 'ArrowLeft']) {
-    await doc.dispatch('keydown', { key, target: key === 'ArrowLeft' ? get('sphere') : get('close-share') });
-  }
-  assert.equal(frames.size, 0, 'Sharing blocks the game shortcuts even with the result popup closed');
-  assert.equal(sphere.model.sequence, reviewedWord.slice(0, 3));
-  samePoint(sphere.model.state, inspectedPoint);
-  await completeShare(reviewedShare);
-  clipboardFailure = new DOMException('Clipboard permission denied', 'NotAllowedError');
-  await click('copy-gif');
-  assert.doesNotMatch(get('share-status').textContent, /copied/i);
-  assert.match(get('share-status').textContent, /download/i, 'A rejected clipboard operation keeps a usable download');
-  assert.equal(get('download-gif').hidden, false);
-  clipboardFailure = null;
-  click('close-share');
-  assert.equal(get('result-leaderboard-body').textContent, inspectedBoard);
-  assert.equal(get('review-note').textContent, 'Step 3 / 9');
-  assert.equal(sphere.model.sequence, reviewedWord.slice(0, 3));
-  samePoint(sphere.model.state, inspectedPoint);
-
-  const failedShare = await startShare();
-  failedShare.reject(new Error('Encoder failed'));
-  await failedShare.completion;
-  assert.equal(get('copy-gif').disabled, false, 'A failed animation leaves the static image copyable');
-  assert.equal(objectURLs.get(get('share-preview').src), failedShare.imageBlob);
-  assert.equal(get('download-gif').disabled, false, 'A failed export can be retried without closing');
-  assert.match(get('share-status').textContent, /could|failed|unable|unavailable/i);
-  click('close-share');
-
-  clipboardSupported = false;
-  const cancelledImage = await beginShare();
-  click('close-share');
-  assert.equal(cancelledImage.worker.terminated, true);
-  const cancelledShare = await startShare();
-  const URLsBeforeStaleImage = objectURLs.size;
-  cancelledImage.resolve(cancelledImage.blob);
-  await cancelledImage.completion;
-  assert.equal(objectURLs.size, URLsBeforeStaleImage, 'A cancelled image render cannot replace a later preview');
-  assert.equal(objectURLs.get(get('share-preview').src), cancelledShare.imageBlob);
-  click('close-share');
-  assert.equal(cancelledShare.worker.terminated, true);
-  const replacementShare = await startShare();
-  const replacementStatus = get('share-status').textContent;
-  cancelledShare.progress(0.9);
-  assert.equal(get('share-status').textContent, replacementStatus, 'Old progress cannot overwrite a later export');
-  const URLsBeforeStaleExport = objectURLs.size;
-  await completeShare(cancelledShare);
-  assert.equal(objectURLs.size, URLsBeforeStaleExport, 'Cancelled generation cannot allocate a stale preview');
-  assert.equal(get('copy-gif').disabled, false, 'A cancelled animation cannot disable the replacement image');
-  const replacementBlob = await completeShare(replacementShare);
-  assert.equal(objectURLs.get(get('share-preview').src), replacementShare.imageBlob);
-  assert.deepEqual(await objectURLs.get(downloads.at(-1).href).arrayBuffer(), await replacementBlob.arrayBuffer());
-  let finishPendingCopy;
-  clipboardDelay = new Promise(resolve => { finishPendingCopy = resolve; });
-  const pendingCopy = click('copy-gif');
-  assert.equal(clipboardWrites.at(-1)[0].items['image/png'], replacementShare.imageBlob, 'A cancelled export cannot replace the current snapshot');
-  click('close-share');
-  const laterShare = await startShare();
-  await completeShare(laterShare);
-  const laterStatus = get('share-status').textContent;
-  finishPendingCopy();
-  await pendingCopy;
-  clipboardDelay = null;
-  assert.equal(get('share-status').textContent, laterStatus, 'A previous clipboard completion cannot update another export');
-  click('close-share');
-  clipboardSupported = true;
-  const escapedShare = await startShare();
-  const URLsBeforeEscape = objectURLs.size;
-  await shareDialog.dispatch('cancel');
-  assert.equal(shareDialog.open, false);
-  assert.equal(escapedShare.worker.terminated, true, 'The native Escape close aborts encoding too');
-  await completeShare(escapedShare);
-  assert.equal(objectURLs.size, URLsBeforeEscape);
   click('show-results');
   const beforeReplayWin = dialog.showCount;
   get('advanced-features').open = false;
@@ -1806,37 +1475,13 @@ test('campaign, random and daily rounds: scoring, replay, sharing, races and mid
   click('toggle-precision');
   assert.equal(get('toggle-precision').getAttribute('aria-pressed'), 'false');
 
-  // Reset and mode changes abort local encoding before a stale result can
-  // become the next round's preview or clipboard contents.
   selectLevel(1);
   finishLevel(0);
-  clipboardSupported = false;
-  const readyResetShare = await startShare();
-  await completeShare(readyResetShare);
-  const resetPreviewURL = get('share-preview').src, resetGifURL = downloads.at(-1).href;
-  assert.notEqual(resetPreviewURL, resetGifURL);
   click('restart');
-  assert.equal(shareDialog.open, false);
-  assert.ok(revokedURLs.includes(resetPreviewURL) && revokedURLs.includes(resetGifURL), 'Reset releases both completed export URLs');
-  clipboardSupported = true;
-  finishLevel(0);
-  const resetShare = await startShare();
-  const URLsBeforeReset = objectURLs.size;
-  click('restart');
-  assert.equal(resetShare.worker.terminated, true);
-  assert.equal(shareDialog.open, false);
-  await completeShare(resetShare);
-  assert.equal(objectURLs.size, URLsBeforeReset);
   assert.equal(strokes(), 0);
   assert.equal(winning(), false);
   finishLevel(0);
-  const modeShare = await startShare();
-  const URLsBeforeModeChange = objectURLs.size;
   click('mode-random');
-  assert.equal(modeShare.worker.terminated, true);
-  assert.equal(shareDialog.open, false);
-  await completeShare(modeShare);
-  assert.equal(objectURLs.size, URLsBeforeModeChange);
   assert.equal(get('mode-random').getAttribute('aria-pressed'), 'true');
   assert.equal(winning(), false);
 

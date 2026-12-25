@@ -11,13 +11,12 @@ const clamp = value => Math.max(0, Math.min(1, value));
 const ease = value => value * value * (3 - 2 * value);
 
 // Begin visible motion at the circle edge rather than behind its opaque centre.
-export function graphBoundary(from, to) {
+function graphBoundary(from, to) {
   const fraction = GRAPH_NODE_RADIUS / Math.hypot(to.x - from.x, to.y - from.y);
   return { x: from.x + (to.x - from.x) * fraction, y: from.y + (to.y - from.y) * fraction };
 }
 
-/** Shared timing for the live SVG and downloaded replay. */
-export function graphAnimationProgress(progress) {
+function graphAnimationProgress(progress) {
   return { phase: progress < .22 ? 'pulse' : progress < .30 ? 'neighbours' : 'rewrite',
     travel: ease(clamp(progress / .22)), change: ease(clamp((progress - .30) / .64)) };
 }

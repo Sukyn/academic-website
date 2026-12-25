@@ -25,7 +25,7 @@ export function updateLevelControls(get, { mode, level, count, loading, canAdvan
   get('result-next').hidden = !campaign || last;
 }
 
-/** Daily results expose replay and sharing; Advanced keeps nickname settings. */
+/** Daily results show the replay outside Advanced. */
 export function updateResultMenu(get, isDaily) {
   const actions = get('result-replay-actions'), daily = get('daily-result-actions');
   const advanced = get('result-advanced-features');

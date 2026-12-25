@@ -5,10 +5,9 @@ interface Props {
   completionOnly?: boolean;
   title?: string;
   closeLabel?: string;
-  sharing?: boolean;
   daily?: boolean;
 }
-const { unit = 'Moves', completionOnly = false, title, closeLabel, sharing = true, daily = true } = Astro.props;
+const { unit = 'Moves', completionOnly = false, title, closeLabel, daily = true } = Astro.props;
 const ranked = !completionOnly;
 ---
 
@@ -36,7 +35,6 @@ const ranked = !completionOnly;
     <summary>Advanced</summary>
     <div class="replay-actions" id="result-replay-actions">
       <button class="button ghost" id="replay-result" type="button">See the replay</button>
-      {sharing && <button class="button ghost" id="share-result" type="button" hidden>{completionOnly ? 'Share your replay' : 'Share your score'}</button>}
     </div>
     <form class="score-form" id="nickname-form" hidden>
       <label for="nickname-value">Saved nickname</label>
