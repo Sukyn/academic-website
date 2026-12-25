@@ -1352,7 +1352,7 @@ async function archivedCompletion() {
   await dailyEditorHidden(page);
   noBenchmark(payload.puzzle, 'An archived daily circuit');
   assert.equal(payload.acceptingScores, false, 'An archived daily has no numeric score window');
-  await finish(page, payload.puzzle);
+  await finish(page, validatePuzzle(payload.puzzle));
   await registerCompletion(page, 'Archived puzzle');
   await closeWin(page);
   await accessibility(page);
